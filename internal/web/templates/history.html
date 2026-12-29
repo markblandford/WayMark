@@ -13,7 +13,7 @@
     <tr>
       <td>{{.Number}}{{if .Current}} <strong>(current)</strong>{{end}}</td>
       <td>{{when .CreatedAt}}</td>
-      <td>{{if .RestoredFrom}}restored from version {{.RestoredFrom}}{{else if .RestoredFromSnapshot}}restored from a snapshot from {{.SnapshotDevice}}{{else}}{{.DeviceName}}{{end}}</td>
+      <td>{{if .RestoredFrom}}restored from version {{.RestoredFrom}}{{else if .RestoredFromSnapshot}}restored from a snapshot from {{.SnapshotDevice}}{{else if eq .InboxVia "web"}}added to Inbox from the web view{{else if eq .InboxVia "api"}}added to Inbox from {{.DeviceName}}{{else}}{{.DeviceName}}{{end}}</td>
       <td>{{.Bookmarks}}</td>
       <td>{{.Folders}}</td>
       <td>

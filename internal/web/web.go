@@ -60,6 +60,8 @@ func New(d Deps) (http.Handler, error) {
 	pages.HandleFunc("GET /devices", s.devices)
 	pages.HandleFunc("POST /devices", s.createDevice)
 	pages.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
+	pages.HandleFunc("GET /add", s.addPage)
+	pages.HandleFunc("POST /add", s.addSave)
 	pages.HandleFunc("GET /history", s.history)
 	pages.HandleFunc("GET /history/{version}", s.historyVersion)
 	pages.HandleFunc("POST /history/{version}/restore", s.historyRestore)
@@ -76,6 +78,7 @@ func New(d Deps) (http.Handler, error) {
 	api.HandleFunc("GET /api/ext/tree", s.apiTreeGet)
 	api.HandleFunc("PUT /api/ext/tree", s.apiTreePut)
 	api.HandleFunc("POST /api/ext/snapshots", s.apiSnapshotPost)
+	api.HandleFunc("POST /api/ext/inbox", s.apiInboxPost)
 
 	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the
 	// browser marks as cross-site (Sec-Fetch-Site / Origin), which stops other

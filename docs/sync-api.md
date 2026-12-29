@@ -151,3 +151,34 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/js
   $WM/api/ext/snapshots
 # {"error":"\"reason\" must be \"first-sync\" or \"conflict\""}
 ```
+
+## Save to the Inbox: `POST /api/ext/inbox`
+
+Saves one bookmark to the user's **WayMark Inbox** folder as a new version. Use it from clients that can't edit a browser's bookmarks, such as a phone Shortcut. Browsers pick the new version up at their next check (see [inbox.md](inbox.md)). No `base` is needed: the server adds to its current version in one transaction.
+
+```sh
+curl -i -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"url":"https://go.dev/blog","title":"Go blog"}' \
+  $WM/api/ext/inbox
+# HTTP/1.1 201 Created
+# {"added":true,"alsoIn":[],"version":2}
+```
+
+- **`url`** is required. Without a scheme it gets `https://` (`go.dev` becomes `https://go.dev`).
+- **`title`** is optional; without it, the URL is the title.
+- The same length and tree limits apply as for a push.
+
+| Response | Meaning |
+|---|---|
+| `201 {"added":true,"version":N,"alsoIn":[...]}` | Saved as version N. `alsoIn` lists folder paths where the URL was already bookmarked, such as `"Toolbar › Work"` |
+| `200 {"added":false,"reason":"already-in-inbox","version":V}` | The URL is already in the Inbox; nothing changed |
+| `400 {"error":"..."}` | Missing URL, too long, unknown fields, or the tree would exceed its limits |
+| `413`, `415`, `401` | Request over 256 KiB, Content-Type not JSON, or the key isn't accepted |
+
+Saving the same URL again:
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"url":"https://go.dev/blog"}' $WM/api/ext/inbox
+# {"added":false,"reason":"already-in-inbox","version":2}
+```

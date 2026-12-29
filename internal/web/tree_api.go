@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
@@ -140,4 +141,55 @@ func (s *server) apiSnapshotPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "saved": true})
+}
+
+// apiInboxPost saves a bookmark to the user's WayMark Inbox as a new version.
+func (s *server) apiInboxPost(w http.ResponseWriter, r *http.Request) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type must be application/json"})
+		return
+	}
+	// Room for a URL and a title at their maximum lengths (as for pushes).
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	var in struct {
+		URL   string `json:"url"`
+		Title string `json:"title"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request is larger than 256 KiB"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	keyID, _ := auth.DeviceFrom(r.Context())
+	res, err := s.saveToInbox(r, tree.InboxAPI, keyID, in.URL, in.Title)
+	var invalid *tree.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": invalid.Msg})
+	case err != nil:
+		s.apiServerError(w, r, err)
+	case !res.Added:
+		writeJSON(w, http.StatusOK, map[string]any{"added": false, "reason": "already-in-inbox", "version": res.Version})
+	default:
+		alsoIn := res.AlsoIn
+		if alsoIn == nil {
+			alsoIn = []string{}
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"added": true, "version": res.Version, "alsoIn": alsoIn})
+	}
+}
+
+// saveToInbox normalises the input and saves it; shared by the API and /add.
+func (s *server) saveToInbox(r *http.Request, via tree.InboxVia, keyID int64, url, title string) (tree.InboxResult, error) {
+	url, title, err := tree.NormalizeInboxInput(url, title)
+	if err != nil {
+		return tree.InboxResult{}, err
+	}
+	return s.Tree.SaveToInbox(r.Context(), currentUser(r).ID, via, keyID, url, title)
 }

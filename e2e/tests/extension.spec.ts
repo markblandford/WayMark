@@ -182,6 +182,22 @@ test('Firefox menu and separators survive Chromium', async ({ extContext, sw, ex
   expect(tree.roots.other.some((n: { title?: string }) => n.title === 'Bookmarks Menu')).toBe(false);
 });
 
+test('an Inbox save reaches the browser', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  const res = await page.request.post(`${BASE}/api/ext/inbox`, {
+    headers: { Authorization: `Bearer ${otherKey}` },
+    data: { url: 'https://saved-from-phone.example/', title: 'Saved from phone' },
+  });
+  expect(res.status()).toBe(201);
+
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const all = await bookmarks(sw);
+  const bar = all.filter((b) => b.parent === '1');
+  expect(bar[0]!.title).toBe('WayMark Inbox');
+  expect(all.filter((b) => b.parent === bar[0]!.id).map((b) => b.title)).toEqual(['Saved from phone']);
+});
+
 test('options recommend turning off browser bookmark sync', async ({ extContext, extensionId }) => {
   const page = await extContext.newPage();
   await page.goto(`chrome-extension://${extensionId}/options.html`);

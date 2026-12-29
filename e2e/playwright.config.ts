@@ -9,7 +9,10 @@ const port = 18090;
 
 export default defineConfig({
   testDir: './tests',
-  fullyParallel: true,
+  // All journeys share the dev server's single test user, so they run one at
+  // a time: in parallel, one test's push or Inbox save shifts another's versions.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: {

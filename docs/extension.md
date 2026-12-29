@@ -91,6 +91,10 @@ Both turn back into the real menu and separators when synced, so nothing is lost
 
 Any other top-level folder, such as Chrome's company-managed bookmarks, isn't synced, and the status says so.
 
+### The WayMark Inbox folder
+
+Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).
+
 ## Statuses
 
 The popup and options page show the current status. The toolbar icon has a badge only when something needs your attention.

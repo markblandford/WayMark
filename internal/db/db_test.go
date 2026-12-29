@@ -57,8 +57,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 4 {
-		t.Errorf("user_version = %d, want 4", v)
+	if v != 5 {
+		t.Errorf("user_version = %d, want 5", v)
 	}
 }
 
@@ -150,5 +150,57 @@ func TestMigrate_0004KeepsVersions(t *testing.T) {
 	if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, hash, bookmarks, folders, tree_gz)
 		VALUES (1, 4, 't', x'dd', 0, 0, x'00')`); err == nil {
 		t.Error("a version with no origin was accepted")
+	}
+}
+
+func TestMigrate_0005KeepsVersions(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 4)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't')`,
+		`INSERT INTO api_keys (id, user_id, name, hash, prefix, created_at) VALUES (10, 1, 'Laptop', x'01', 'p', 't')`,
+		`INSERT INTO tree_snapshots (id, user_id, created_at, api_key_id, reason, hash, bookmarks, folders, tree_gz)
+			VALUES (5, 1, 't', 10, 'conflict', x'ee', 1, 0, x'1f8b09')`,
+		`INSERT INTO tree_versions (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, hash, bookmarks, folders, tree_gz) VALUES
+			(1, 1, '2026-01-01T00:00:00Z', 10, NULL, NULL, x'aa', 3, 1, x'1f8b01'),
+			(1, 2, '2026-01-02T00:00:00Z', NULL, 1, NULL, x'aa', 3, 1, x'1f8b01'),
+			(1, 3, '2026-01-03T00:00:00Z', NULL, NULL, 5, x'ee', 1, 0, x'1f8b09')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := dumpVersions(t, d)
+	if err := migrateTo(ctx, d, 5); err != nil {
+		t.Fatal(err)
+	}
+	if after := dumpVersions(t, d); !reflect.DeepEqual(before, after) {
+		t.Fatalf("versions changed:\nbefore %v\nafter  %v", before, after)
+	}
+
+	ins := func(version int, key, via string) error {
+		_, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, api_key_id, inbox_via, hash, bookmarks, folders, tree_gz)
+			VALUES (1, ?, 't', `+key+`, `+via+`, x'dd', 0, 0, x'00')`, version)
+		return err
+	}
+	if err := ins(4, "10", "'api'"); err != nil {
+		t.Errorf("API Inbox save with a device refused: %v", err)
+	}
+	if err := ins(5, "NULL", "'web'"); err != nil {
+		t.Errorf("web Inbox save refused: %v", err)
+	}
+	for name, c := range map[string][2]string{
+		"api without device": {"NULL", "'api'"},
+		"web with device":    {"10", "'web'"},
+		"unknown via":        {"NULL", "'mail'"},
+		"no origin":          {"NULL", "NULL"},
+	} {
+		if err := ins(9, c[0], c[1]); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, restored_from, inbox_via, hash, bookmarks, folders, tree_gz)
+		VALUES (1, 9, 't', 1, 'web', x'dd', 0, 0, x'00')`); err == nil {
+		t.Error("a restore that is also an Inbox save was accepted")
 	}
 }

@@ -1,0 +1,15 @@
+{{template "head" .}}
+<h1>Add bookmark</h1>
+<p>Saves a bookmark to the <strong>WayMark Inbox</strong> folder. Your browsers with the WayMark extension pick it up the next time they sync.</p>
+
+{{with .Data.Saved}}<p class="notice" role="status">Saved to your Inbox as version {{.}}.</p>{{end}}
+{{if .Data.Already}}<p class="notice" role="status">That page is already in your Inbox; nothing changed.</p>{{end}}
+{{if .Data.AlsoIn}}<p class="notice" role="status">Also bookmarked in: {{range $i, $p := .Data.AlsoIn}}{{if $i}}; {{end}}{{$p}}{{end}}.</p>{{end}}
+{{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+
+<form method="post" action="/add">
+  <p><label>URL <input name="url" value="{{.Data.URL}}" placeholder="https://example.com/" required autofocus></label></p>
+  <p><label>Title (optional) <input name="title" value="{{.Data.Title}}" maxlength="1000"></label></p>
+  <button type="submit">Save to Inbox</button>
+</form>
+{{template "foot" .}}
