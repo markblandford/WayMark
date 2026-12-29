@@ -19,7 +19,7 @@ context: |
   - Browser extension in /extension: TypeScript, Manifest V3, Chromium and Firefox from one codebase.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
 
-  Sync model (details in specs/tree-sync, tree-history):
+  Sync model (details in specs/tree-sync, tree-history, tree-snapshots):
   - Last writer wins. Every changed sync is a new whole-tree version; all are kept; history + restore is the
     safety net. No merging or diffing on the server.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
@@ -31,8 +31,11 @@ context: |
       Checks use If-None-Match, so an unchanged tree costs a 304 with no body.
     - Apply a newer server tree automatically only when this browser has no changes waiting
       to be pushed. Otherwise pause and ask: "Use WayMark's bookmarks" / "Keep this browser's".
-    - First sync of a device: always store its local tree as a non-current snapshot. If the
-      server is empty, upload it. Otherwise ask once (same two choices, WayMark's is the default).
+    - First sync of a device: if the server is empty, upload the local tree. Otherwise ask once
+      (same two choices, WayMark's is the default).
+    - Before replacing a browser's bookmarks with WayMark's (first sync or a conflict resolved
+      as WayMark's), save the local tree as a safety snapshot (POST /api/ext/snapshots) and only
+      replace after it is stored or reported as not needed.
   - Sync must never hang or slow down the browser:
     - All sync work runs in the background script, asynchronously; event handlers (focus,
       bookmark changes) only schedule work and return immediately.
