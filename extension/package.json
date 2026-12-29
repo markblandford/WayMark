@@ -1,0 +1,18 @@
+{
+  "name": "waymark-extension",
+  "private": true,
+  "description": "WayMark browser extension: backs up the browser's bookmarks to a WayMark server",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/",
+    "typecheck": "tsc --noEmit",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "run:firefox": "web-ext run --source-dir dist/firefox"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "typescript": "7.1.2",
+    "web-ext": "10.10.0"
+  }
+}

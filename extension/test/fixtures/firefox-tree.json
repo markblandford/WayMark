@@ -1,0 +1,26 @@
+[
+  {
+    "id": "root________", "title": "", "index": 0, "dateAdded": 1700000000000, "type": "folder",
+    "children": [
+      {
+        "id": "menu________", "parentId": "root________", "index": 0, "title": "Bookmarks Menu", "dateAdded": 1700000000000, "type": "folder",
+        "children": [
+          { "id": "m1", "parentId": "menu________", "index": 0, "title": "Mozilla", "url": "https://www.mozilla.org/", "dateAdded": 1709287200000, "type": "bookmark" },
+          { "id": "m2", "parentId": "menu________", "index": 1, "title": "", "url": "data:", "dateAdded": 1709287201000, "type": "separator" },
+          {
+            "id": "m3", "parentId": "menu________", "index": 2, "title": "Reading", "dateAdded": 1709287202000, "type": "folder",
+            "children": [
+              { "id": "m4", "parentId": "m3", "index": 0, "title": "Recently Bookmarked", "url": "place:parent=root________&queryType=1&sort=12&maxResults=10", "dateAdded": 1709287203000, "type": "bookmark" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "toolbar_____", "parentId": "root________", "index": 1, "title": "Bookmarks Toolbar", "dateAdded": 1700000000000, "type": "folder",
+        "children": [ { "id": "t1", "parentId": "toolbar_____", "index": 0, "title": "Go", "url": "https://go.dev/", "dateAdded": 1709287205000, "type": "bookmark" } ]
+      },
+      { "id": "unfiled_____", "parentId": "root________", "index": 3, "title": "Other Bookmarks", "dateAdded": 1700000000000, "type": "folder", "children": [] },
+      { "id": "mobile______", "parentId": "root________", "index": 4, "title": "Mobile Bookmarks", "dateAdded": 1700000000000, "type": "folder", "children": [] }
+    ]
+  }
+]

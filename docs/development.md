@@ -73,3 +73,28 @@ npx playwright test
 `npx playwright install chromium` downloads the browser once into Playwright's cache. On Linux, add `--with-deps` the first time if the browser fails to start because of missing system libraries.
 
 The Cloudflare Access path can't run locally, so it's covered by the Go handler tests instead, which use generated signing keys.
+
+## Browser extension
+
+The extension lives in `/extension`: TypeScript, Manifest V3, one codebase built for Chromium and Firefox. It has no runtime dependencies. Its dev dependencies are `typescript` (compiler), `@types/chrome` (types for the browser APIs) and `web-ext` (Mozilla's tool to run and lint the Firefox build).
+
+From the repository root:
+
+```sh
+cd extension
+npm ci
+npm run build
+npm test
+```
+
+- `npm run build` compiles with `tsc` and writes `dist/chromium` and `dist/firefox`. Each gets the same code and a manifest with that browser's background settings.
+- `npm test` runs the logic tests with Node's built-in test runner (`node:test`). Node runs the TypeScript sources directly, with no extra test runner.
+- `npm run typecheck` runs the type checker without writing files.
+
+To try the build in a browser:
+
+- **Chromium (Chrome, Edge, Brave):** open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose `extension/dist/chromium`. After rebuilding, select the reload icon on the extension's card.
+- **Firefox:** `npm run run:firefox` starts a separate Firefox profile with the extension loaded, and reloads it when `dist/firefox` changes. `npm run lint:firefox` checks the Firefox build.
+
+For a manual run against a local server, start a dev build of the server first (see above). Then use `http://127.0.0.1:8080` as the server URL in the extension's options.
+

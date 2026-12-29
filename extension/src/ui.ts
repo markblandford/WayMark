@@ -1,0 +1,20 @@
+// Shared rendering for the popup and options page.
+import type { State } from './backup.ts';
+import { describe } from './status.ts';
+
+export function $(id: string): HTMLElement {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing #${id}`);
+  return el;
+}
+
+/** Fills the status block (#status-headline, #status-detail) and shows the
+ *  buttons that apply to the state. */
+export function renderStatus(state: State | undefined): void {
+  const v = describe(state ?? { status: 'unconfigured' });
+  $('status-headline').textContent = v.headline;
+  $('status-detail').textContent = v.detail ?? '';
+  $('status').dataset.badge = v.badge ? v.badge.text : '';
+  $('backup-now').hidden = !v.canBackUpNow;
+  $('backup-anyway').hidden = !v.canBackUpAnyway;
+}

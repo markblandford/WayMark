@@ -2,7 +2,7 @@
 <h1>History</h1>
 <p>Every sync that changes your bookmarks is kept as a version. Restoring a version makes a copy of it the new current version, so a restore can be undone too.</p>
 
-{{with .Data.Restored}}<p class="notice" role="status">Restored version {{$.Data.RestoredFrom}} as version {{.}}. Your browsers will pick it up on their next sync.</p>{{end}}
+{{with .Data.Restored}}<p class="notice" role="status">Restored version {{$.Data.RestoredFrom}} as version {{.}}. Browsers that back up to WayMark will pause their backup until you choose which bookmarks to keep. To put these bookmarks back into a browser, <a href="/history/{{.}}">open version {{.}}</a> and copy what you need; restoring into the browser automatically comes with full sync.</p>{{end}}
 {{if .Data.AlreadyCurrent}}<p class="notice" role="status">That version is already your current bookmarks; nothing changed.</p>{{end}}
 
 {{if .Data.Versions}}

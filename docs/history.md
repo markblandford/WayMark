@@ -30,8 +30,12 @@ after:   1  2  3  4  5  6 (current = copy of 4, "restored from version 4")
 - Every earlier version stays as it was, including the bad one. If you restored the wrong version, restore another.
 - Restoring the version that is already current does nothing, and the page says so.
 
-## How your browsers pick up a restore
+## What a restore does to your browsers
 
-A device that synced before the restore still thinks version 5 is current. On its next sync, the server tells it its tree is out of date (version 6 is current now). It then downloads version 6 and replaces its bookmarks with it. See the 409 response in [sync-api.md](sync-api.md).
+**In this release, restoring changes only WayMark's copy. It does not change the bookmarks in any browser.** The extension only backs up for now (see [extension.md](extension.md)):
 
-The browser extension isn't released yet, so for now restores are visible through the API and the History page only.
+- On its next backup, a browser sees that WayMark's current version didn't come from it. It **pauses** (badge **II**) rather than overwrite your restore.
+- If you select **Back up this browser anyway**, the browser's bookmarks become the current version again. The restored version stays in History.
+- To get restored bookmarks back into a browser, open the version in History and copy what you need.
+
+Bringing a restored version back into your browsers automatically comes with full sync. For other API clients, a restore shows up as a 409 on their next push (see [sync-api.md](sync-api.md)).

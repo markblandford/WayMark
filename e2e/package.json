@@ -1,6 +1,7 @@
 {
   "name": "waymark-e2e",
   "private": true,
+  "type": "module",
   "description": "Playwright end-to-end tests for WayMark's key user journeys",
   "scripts": {
     "test": "playwright test"

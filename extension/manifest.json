@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "WayMark",
+  "description": "Backs up your browser's bookmarks to your own WayMark server.",
+  "version": "0.1.0",
+  "permissions": ["bookmarks", "storage", "alarms"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": {
+    "default_title": "WayMark",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
+}

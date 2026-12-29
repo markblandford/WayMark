@@ -135,7 +135,11 @@ func TestHistoryRestore_CreatesVersion(t *testing.T) {
 		t.Fatalf("status %d: %s", r.code, r.body)
 	}
 	page := e.web("GET", r.loc, "friend@example.com", nil)
-	want(t, page, 200, "Restored version 4 as version 6", "<td>6 <strong>(current)</strong></td>", "restored from version 4")
+	want(t, page, 200, "Restored version 4 as version 6", "<td>6 <strong>(current)</strong></td>", "restored from version 4",
+		"will pause their backup", `<a href="/history/6">open version 6</a>`)
+	if strings.Contains(page.body, "pick it up") {
+		t.Error("restore notice still promises browsers will pick it up")
+	}
 
 	got, _ := e.apiReq("GET", "/api/ext/tree", key, "")
 	want(t, got, 200, `"version":6`, `"title":"four"`)

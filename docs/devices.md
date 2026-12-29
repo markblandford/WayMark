@@ -9,7 +9,7 @@ The browser extension, and other clients such as an iOS Shortcut, talk to WayMar
 
 1. Open **Devices** in the WayMark web view.
 2. Enter a name you'll recognise later, such as `Laptop Firefox`, and select **Create key**.
-3. Copy the key now (it starts with `wm_`) and paste it into the extension's settings. It will not be shown again; the list afterwards shows only its first few characters.
+3. Copy the key now (it starts with `wm_`) and paste it into the extension's options (see [extension.md](extension.md#setting-up)). It will not be shown again; the list afterwards shows only its first few characters.
 
 ## Check a key
 

@@ -16,7 +16,14 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Builds the extension (including the e2e variant) before any test runs.
+  globalSetup: './global-setup.ts',
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /extension\.spec\.ts/ },
+    // The dev server has one shared test user, so the extension journeys run
+    // after the other tests rather than racing their pushes.
+    { name: 'extension', testMatch: /extension\.spec\.ts/, dependencies: ['chromium'] },
+  ],
   // Build and start a dev build (fixed test user, no Cloudflare Access) on loopback.
   webServer: {
     command: 'go build -tags dev -o .bin/waymark-dev ../cmd/waymark && .bin/waymark-dev serve',

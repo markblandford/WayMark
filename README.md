@@ -22,5 +22,7 @@ WayMark is written in Go and built using spec-driven development with [OpenSpec]
 * [Deployment](docs/deploy.md): configuration, Cloudflare Access setup, and running the container
 * [Operations](docs/operations.md): managing users and the recovery CLI
 * [Device keys](docs/devices.md): connecting the browser extension and other clients
+* [Browser extension](docs/extension.md): installing the extension and backing up a browser's bookmarks
 * [Bookmark history](docs/history.md): viewing and restoring earlier versions of your bookmarks
 * [Sync API](docs/sync-api.md): the tree format and the pull/push API used by the extension
+* [Firefox checklist](docs/extension-firefox-checklist.md): manual extension checks in Firefox, run for every extension change

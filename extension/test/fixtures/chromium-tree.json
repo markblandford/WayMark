@@ -1,0 +1,32 @@
+[
+  {
+    "id": "0", "title": "", "dateAdded": 1700000000000,
+    "children": [
+      {
+        "id": "1", "parentId": "0", "index": 0, "title": "Bookmarks bar", "folderType": "bookmarks-bar", "dateAdded": 1700000000000,
+        "children": [
+          {
+            "id": "10", "parentId": "1", "index": 0, "title": "Work", "dateAdded": 1709287200000,
+            "children": [
+              { "id": "11", "parentId": "10", "index": 0, "title": "Go", "url": "https://go.dev/", "dateAdded": 1709287205000 },
+              { "id": "12", "parentId": "10", "index": 1, "title": "", "url": "https://example.com/untitled" },
+              { "id": "13", "parentId": "10", "index": 2, "title": "Empty", "dateAdded": 1709287210000, "children": [] }
+            ]
+          },
+          { "id": "14", "parentId": "1", "index": 1, "title": "Bookmarklet", "url": "javascript:alert(1)", "dateAdded": 1709287215000 }
+        ]
+      },
+      {
+        "id": "2", "parentId": "0", "index": 1, "title": "Other bookmarks", "folderType": "other", "dateAdded": 1700000000000,
+        "children": [
+          { "id": "20", "parentId": "2", "index": 0, "title": "News", "url": "https://news.example/", "dateAdded": 1709287220000 }
+        ]
+      },
+      { "id": "3", "parentId": "0", "index": 2, "title": "Mobile bookmarks", "folderType": "mobile", "dateAdded": 1700000000000, "children": [] },
+      {
+        "id": "4", "parentId": "0", "index": 3, "title": "Managed bookmarks", "folderType": "managed", "unmodifiable": "managed",
+        "children": [ { "id": "40", "parentId": "4", "index": 0, "title": "Intranet", "url": "https://intranet.example/" } ]
+      }
+    ]
+  }
+]
