@@ -89,16 +89,22 @@ Every sync that **changes** a user's bookmarks stores a complete copy of their t
 
 There is **no pruning yet**: every version is kept. As a guide, a tree of 5,000 bookmarks in 100 folders takes about **120 KB** per version. At 10 changed syncs a day, that's about **440 MB a year** for that user. Smaller trees or fewer changes scale down proportionally.
 
+Safety snapshots (see [history.md](history.md#saved-snapshots)) are stored the same way in `tree_snapshots`. Each takes about as much space as a version, but they're only saved just before a browser's bookmarks are replaced, which is rare.
+
 To see how much space history uses per user, query a copy of the database. The container has no `sqlite3`, so copy the whole `/data` folder out first, which keeps the `-wal` file with it:
 
 ```sh
 docker cp waymark:/data ./waymark-data-copy
 sqlite3 -header -column ./waymark-data-copy/waymark.db \
-  "SELECT u.email, COUNT(*) AS versions, MAX(v.bookmarks) AS bookmarks, SUM(length(v.tree_gz)) AS stored_bytes
-   FROM tree_versions v JOIN users u ON u.id = v.user_id GROUP BY u.email;"
-# email            versions  bookmarks  stored_bytes
+  "SELECT u.email,
+          (SELECT COUNT(*) FROM tree_versions v WHERE v.user_id = u.id) AS versions,
+          (SELECT COUNT(*) FROM tree_snapshots s WHERE s.user_id = u.id) AS snapshots,
+          (SELECT COALESCE(SUM(length(tree_gz)), 0) FROM tree_versions v WHERE v.user_id = u.id)
+        + (SELECT COALESCE(SUM(length(tree_gz)), 0) FROM tree_snapshots s WHERE s.user_id = u.id) AS stored_bytes
+   FROM users u ORDER BY u.email;"
+# email            versions  snapshots  stored_bytes
 # ---------------  --------  ---------  ------------
-# you@example.com  1         5000       119601
+# you@example.com  1         0          119601
 ```
 
 Outside a container, run the same `sqlite3` command against the database file directly.

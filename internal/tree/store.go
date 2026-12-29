@@ -27,10 +27,13 @@ type Version struct {
 	Number       int64
 	CreatedAt    time.Time
 	DeviceName   string // set for pushes, even if the key was later revoked
-	RestoredFrom int64  // set for restores
-	Bookmarks    int
-	Folders      int
-	Current      bool
+	RestoredFrom int64  // set for restores of a version
+	// Set for restores of a snapshot, with the device that saved the snapshot.
+	RestoredFromSnapshot int64
+	SnapshotDevice       string
+	Bookmarks            int
+	Folders              int
+	Current              bool
 }
 
 // Store reads and writes tree versions.
@@ -109,8 +112,7 @@ func (s *Store) Push(ctx context.Context, userID, keyID int64, base *int64, root
 		if !ok {
 			return &StaleError{Current: cur}
 		}
-		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots,
-			sql.NullInt64{Int64: keyID, Valid: true}, sql.NullInt64{})
+		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{keyID: keyID})
 		return err
 	})
 	return version, changed, err
@@ -128,16 +130,25 @@ func (s *Store) Restore(ctx context.Context, userID, from int64) (version int64,
 		if err != nil {
 			return err
 		}
-		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots,
-			sql.NullInt64{}, sql.NullInt64{Int64: from, Valid: true})
+		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{fromVersion: from})
 		return err
 	})
 	return version, changed, err
 }
 
+// origin says where a new version comes from; exactly one field is set.
+type origin struct {
+	keyID        int64 // pushed by this device key
+	fromVersion  int64 // restored from this version
+	fromSnapshot int64 // restored from this snapshot
+}
+
+// orNull turns 0 into SQL NULL.
+func orNull(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: v != 0} }
+
 // insert adds version cur+1 unless roots hashes to curHash.
 func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHash []byte,
-	roots Roots, keyID, restoredFrom sql.NullInt64) (int64, bool, error) {
+	roots Roots, o origin) (int64, bool, error) {
 	canon := roots.Canonical()
 	h := Hash(canon)
 	if cur > 0 && bytes.Equal(h, curHash) {
@@ -151,9 +162,10 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 	next := cur + 1
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO tree_versions
-		   (user_id, version, created_at, api_key_id, restored_from, hash, bookmarks, folders, tree_gz)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, next, s.now().UTC().Format(time.RFC3339), keyID, restoredFrom, h, bm, folders, gz)
+		   (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, hash, bookmarks, folders, tree_gz)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, next, s.now().UTC().Format(time.RFC3339),
+		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), h, bm, folders, gz)
 	if err != nil {
 		return 0, false, err
 	}
@@ -161,13 +173,17 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 }
 
 const versionCols = `SELECT v.version, v.created_at, COALESCE(k.name, ''), COALESCE(v.restored_from, 0),
-		        v.bookmarks, v.folders
-		 FROM tree_versions v LEFT JOIN api_keys k ON k.id = v.api_key_id`
+		        COALESCE(v.restored_from_snapshot, 0), COALESCE(sk.name, ''), v.bookmarks, v.folders
+		 FROM tree_versions v
+		 LEFT JOIN api_keys k ON k.id = v.api_key_id
+		 LEFT JOIN tree_snapshots s ON s.id = v.restored_from_snapshot
+		 LEFT JOIN api_keys sk ON sk.id = s.api_key_id`
 
 func scanVersion(sc interface{ Scan(...any) error }) (Version, error) {
 	var v Version
 	var created string
-	if err := sc.Scan(&v.Number, &created, &v.DeviceName, &v.RestoredFrom, &v.Bookmarks, &v.Folders); err != nil {
+	if err := sc.Scan(&v.Number, &created, &v.DeviceName, &v.RestoredFrom,
+		&v.RestoredFromSnapshot, &v.SnapshotDevice, &v.Bookmarks, &v.Folders); err != nil {
 		return Version{}, err
 	}
 	v.CreatedAt, _ = time.Parse(time.RFC3339, created)

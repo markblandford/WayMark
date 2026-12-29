@@ -1,0 +1,17 @@
+{{template "head" .}}
+{{with .Data.Snapshot}}
+<h1>Snapshot from {{.DeviceName}}</h1>
+<p>Saved {{when .CreatedAt}} {{.Reason.Describe}}. {{.Bookmarks}} bookmarks in {{.Folders}} folders. A snapshot is not one of your versions; restoring it makes a copy of it your current bookmarks.</p>
+<form method="post" action="/history/snapshots/{{.ID}}/restore">
+  <button type="submit">Restore this snapshot</button>
+</form>
+{{end}}
+<p><a href="/history">Back to history</a></p>
+
+{{range .Data.Roots}}
+<h2>{{.Label}}</h2>
+{{template "nodes" .Nodes}}
+{{else}}
+<p>This snapshot has no bookmarks.</p>
+{{end}}
+{{template "foot" .}}

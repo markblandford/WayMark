@@ -99,3 +99,45 @@ func (s *server) apiServerError(w http.ResponseWriter, r *http.Request, err erro
 	s.Logger.Error("API request failed", "path", r.URL.Path, "err", err)
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 }
+
+// apiSnapshotPost saves a safety snapshot. It never changes the current
+// version, so it needs no base and never answers 409.
+func (s *server) apiSnapshotPost(w http.ResponseWriter, r *http.Request) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type must be application/json"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, tree.MaxBodyBytes)
+	body, err := tree.DecodeSnapshot(r.Body)
+	var tooBig *http.MaxBytesError
+	var invalid *tree.ValidationError
+	switch {
+	case errors.As(err, &tooBig):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "tree is larger than 10 MiB"})
+		return
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": invalid.Msg})
+		return
+	case err != nil:
+		s.apiServerError(w, r, err)
+		return
+	}
+
+	u := currentUser(r)
+	keyID, _ := auth.DeviceFrom(r.Context())
+	id, saved, err := s.Tree.SaveSnapshot(r.Context(), u.ID, keyID, body.Reason, *body.Roots)
+	if err != nil {
+		s.apiServerError(w, r, err)
+		return
+	}
+	if !saved {
+		cur, err := s.Tree.CurrentVersion(r.Context(), u.ID)
+		if err != nil {
+			s.apiServerError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"saved": false, "current": cur})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "saved": true})
+}

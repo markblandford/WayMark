@@ -30,6 +30,18 @@ after:   1  2  3  4  5  6 (current = copy of 4, "restored from version 4")
 - Every earlier version stays as it was, including the bad one. If you restored the wrong version, restore another.
 - Restoring the version that is already current does nothing, and the page says so.
 
+## Saved snapshots
+
+When a browser is about to have its bookmarks **replaced** by WayMark's, it first saves its own bookmarks as a **snapshot**. That happens on its first sync if you choose "Use WayMark's bookmarks", or when a conflict is resolved in WayMark's favour. Nothing that existed only in that browser is lost.
+
+Snapshots appear in their own **Saved snapshots** section below the versions, newest first, with when they were saved, the device, why, and how many bookmarks and folders they hold. The section only appears when there is at least one.
+
+- They are **not** versions: they never become your current bookmarks by themselves, and they don't affect syncing.
+- **View** shows a snapshot's full tree, read-only, like a version.
+- **Restore** makes a copy of it the new current version, labelled "restored from a snapshot from <device>". The snapshot itself stays in the list, and everything else in History is unchanged. Restoring a snapshot that equals your current bookmarks does nothing.
+
+A snapshot identical to your current version is never saved, because there would be nothing new in it.
+
 ## What a restore does to your browsers
 
 **In this release, restoring changes only WayMark's copy. It does not change the bookmarks in any browser.** The extension only backs up for now (see [extension.md](extension.md)):

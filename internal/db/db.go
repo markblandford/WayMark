@@ -58,6 +58,12 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 // each in its own transaction, and bumps user_version as it goes.
 // Files are named NNNN_description.sql.
 func Migrate(ctx context.Context, db *sql.DB) error {
+	return migrateTo(ctx, db, -1)
+}
+
+// migrateTo applies migrations up to and including number upTo (-1 for all).
+// Tests use it to stop at an older schema.
+func migrateTo(ctx context.Context, db *sql.DB, upTo int) error {
 	names, err := fs.Glob(migrationFS, "migrations/*.sql")
 	if err != nil {
 		return err
@@ -77,6 +83,9 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		}
 		if num <= current {
 			continue
+		}
+		if upTo >= 0 && num > upTo {
+			break
 		}
 		body, err := migrationFS.ReadFile(name)
 		if err != nil {

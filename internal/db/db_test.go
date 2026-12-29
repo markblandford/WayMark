@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -33,7 +35,7 @@ func tables(t *testing.T, path string) map[string]bool {
 func TestMigrate_FreshDB(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "w.db")
 	got := tables(t, path)
-	for _, want := range []string{"users", "api_keys", "tree_versions"} {
+	for _, want := range []string{"users", "api_keys", "tree_versions", "tree_snapshots"} {
 		if !got[want] {
 			t.Errorf("table %s missing", want)
 		}
@@ -55,8 +57,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 3 {
-		t.Errorf("user_version = %d, want 3", v)
+	if v != 4 {
+		t.Errorf("user_version = %d, want 4", v)
 	}
 }
 
@@ -69,5 +71,84 @@ func TestOpen_ForeignKeysEnforced(t *testing.T) {
 	_, err = d.Exec(`INSERT INTO api_keys (user_id, name, hash, prefix, created_at) VALUES (999, 'x', x'00', 'p', 'now')`)
 	if err == nil {
 		t.Fatal("expected a foreign key violation")
+	}
+}
+
+// openAt opens a fresh database migrated only up to schema version n.
+func openAt(t *testing.T, n int) *sql.DB {
+	t.Helper()
+	q := "file:" + filepath.Join(t.TempDir(), "w.db") + "?_pragma=foreign_keys(1)&_txlock=immediate"
+	d, err := sql.Open("sqlite", q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if err := migrateTo(context.Background(), d, n); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func dumpVersions(t *testing.T, d *sql.DB) [][]any {
+	t.Helper()
+	rows, err := d.Query(`SELECT user_id, version, created_at, api_key_id, restored_from, hash, bookmarks, folders, tree_gz
+		FROM tree_versions ORDER BY user_id, version`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out [][]any
+	for rows.Next() {
+		r := make([]any, 9)
+		p := make([]any, 9)
+		for i := range r {
+			p[i] = &r[i]
+		}
+		if err := rows.Scan(p...); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestMigrate_0004KeepsVersions(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 3)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't'), (2, 'b@example.com', 't')`,
+		`INSERT INTO api_keys (id, user_id, name, hash, prefix, created_at) VALUES (10, 1, 'Laptop', x'01', 'p', 't')`,
+		`INSERT INTO tree_versions (user_id, version, created_at, api_key_id, restored_from, hash, bookmarks, folders, tree_gz) VALUES
+			(1, 1, '2026-01-01T00:00:00Z', 10, NULL, x'aa', 3, 1, x'1f8b01'),
+			(1, 2, '2026-01-02T00:00:00Z', 10, NULL, x'bb', 4, 1, x'1f8b02'),
+			(1, 3, '2026-01-03T00:00:00Z', NULL, 1, x'aa', 3, 1, x'1f8b01'),
+			(2, 1, '2026-01-04T00:00:00Z', 10, NULL, x'cc', 0, 0, x'1f8b03')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := dumpVersions(t, d)
+
+	if err := migrateTo(ctx, d, 4); err != nil {
+		t.Fatal(err)
+	}
+	if after := dumpVersions(t, d); !reflect.DeepEqual(before, after) {
+		t.Fatalf("versions changed:\nbefore %v\nafter  %v", before, after)
+	}
+	var fromSnapshot sql.NullInt64
+	d.QueryRow(`SELECT restored_from_snapshot FROM tree_versions WHERE user_id = 1 AND version = 3`).Scan(&fromSnapshot)
+	if fromSnapshot.Valid {
+		t.Error("existing rows gained a snapshot origin")
+	}
+
+	// The new rule: exactly one origin.
+	if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, api_key_id, restored_from, hash, bookmarks, folders, tree_gz)
+		VALUES (1, 4, 't', 10, 2, x'dd', 0, 0, x'00')`); err == nil {
+		t.Error("a version with two origins was accepted")
+	}
+	if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, hash, bookmarks, folders, tree_gz)
+		VALUES (1, 4, 't', x'dd', 0, 0, x'00')`); err == nil {
+		t.Error("a version with no origin was accepted")
 	}
 }

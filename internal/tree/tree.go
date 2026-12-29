@@ -182,6 +182,47 @@ func DecodePush(r io.Reader) (Push, error) {
 	return p, nil
 }
 
+// Reason says why a device saved a snapshot.
+type Reason string
+
+const (
+	ReasonFirstSync Reason = "first-sync" // before using WayMark's bookmarks on first sync
+	ReasonConflict  Reason = "conflict"   // before resolving a conflict in WayMark's favour
+)
+
+// SnapshotBody is the body of a snapshot request.
+type SnapshotBody struct {
+	Reason Reason `json:"reason"`
+	Roots  *Roots `json:"roots"`
+}
+
+// DecodeSnapshot reads and validates a snapshot body, with the same rules and
+// limits as DecodePush. A "base" field is refused: snapshots have none.
+func DecodeSnapshot(r io.Reader) (SnapshotBody, error) {
+	body, err := io.ReadAll(r)
+	if err != nil {
+		return SnapshotBody{}, err
+	}
+	var b SnapshotBody
+	if err := decodeStrict(body, &b); err != nil {
+		var ve *ValidationError
+		if errors.As(err, &ve) {
+			return SnapshotBody{}, ve
+		}
+		return SnapshotBody{}, &ValidationError{Msg: "invalid JSON: " + err.Error()}
+	}
+	if b.Reason != ReasonFirstSync && b.Reason != ReasonConflict {
+		return SnapshotBody{}, &ValidationError{Msg: `"reason" must be "first-sync" or "conflict"`}
+	}
+	if b.Roots == nil {
+		return SnapshotBody{}, &ValidationError{Msg: `missing "roots"`}
+	}
+	if err := b.Roots.Validate(); err != nil {
+		return SnapshotBody{}, err
+	}
+	return b, nil
+}
+
 // Validate checks node types, fields and limits. Errors name the node's path,
 // for example "toolbar[0].children[3]: bookmark has no url".
 func (r *Roots) Validate() error {

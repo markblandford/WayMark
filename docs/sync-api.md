@@ -114,3 +114,40 @@ curl -i -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/jso
 ```
 
 If two devices push on the same base at the same moment, exactly one wins and the other gets 409.
+
+## Safety snapshots: `POST /api/ext/snapshots`
+
+Before a client **replaces** a browser's bookmarks with WayMark's, it saves the browser's tree as a **snapshot**. That happens when a user chooses "Use WayMark's bookmarks" on first sync, or resolves a conflict in WayMark's favour. A snapshot never becomes the current version, has no version number and needs no `base`, so it never causes or answers a 409. Snapshots are listed in History, where they can be viewed and restored (see [history.md](history.md#saved-snapshots)).
+
+Send the browser's whole tree, in the same format as a push, with a `reason`:
+
+| `reason` | Use it… |
+|---|---|
+| `first-sync` | before using WayMark's bookmarks on a device's first sync |
+| `conflict` | before resolving a conflict in WayMark's favour |
+
+```sh
+curl -i -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"reason":"first-sync","roots":{"toolbar":[{"type":"bookmark","title":"Only in this browser","url":"https://example.com/"}],"menu":[],"other":[],"mobile":[]}}' \
+  $WM/api/ext/snapshots
+# HTTP/1.1 201 Created
+# {"id":1,"saved":true}
+```
+
+| Response | Meaning |
+|---|---|
+| `201 {"id":N,"saved":true}` | Stored as snapshot N |
+| `200 {"saved":false,"current":V}` | Identical to current version V, so there's nothing unique to keep and nothing was stored. It's safe to replace the browser's bookmarks |
+| `400 {"error":"..."}` | Invalid tree, a `reason` other than the two above, or a `base` field |
+| `413`, `415`, `401` | As for a push |
+
+Only replace the browser's bookmarks after a `201` or a `200` with `"saved":false`. On any other answer, keep the browser's bookmarks.
+
+A snapshot with an unknown reason is refused:
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"reason":"backup","roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}' \
+  $WM/api/ext/snapshots
+# {"error":"\"reason\" must be \"first-sync\" or \"conflict\""}
+```
