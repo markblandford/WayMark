@@ -3,6 +3,7 @@ schema: spec-driven
 # Project context: constraints an agent cannot infer by reading the code.
 # Architecture decisions below were agreed during exploration (2026-12-29).
 # Once they are captured in specs/, trim them here to the cross-cutting constraints.
+# Identity was trimmed after add-identity-foundation was archived.
 context: |
   Self-hosted bookmark manager, replacing xBrowserSync. No dependency on xBrowserSync (no importer).
   Stack: Go, standard library first (net/http, html/template, database/sql). SQLite + FTS5 via modernc.org/sqlite.
@@ -45,21 +46,11 @@ context: |
     and on each redirect; limit size, time and redirects.
   - Screenshots are stored as BLOBs in SQLite.
 
-  Identity and access:
+  Identity and access (details in specs/user-accounts, web-authentication, device-api-keys, dev-authentication):
   - One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.
-  - All requests resolve to one internal user ID.
-  - Web pages: validate the Cloudflare Access JWT (signature, issuer, audience, expiry), then match the user by email.
-    Cache Access signing keys, refetch on unknown key ID, take the algorithm from the key set, fail closed.
-    Unknown email -> 403; never auto-create users.
-  - Users: WAYMARK_ADMIN_EMAIL ensures that user exists and is admin at startup (idempotent, never demotes).
-    Admins manage users in the web view. The last admin can't be removed or demoted.
-    Removing a user disables them and revokes their keys; deleting data is a separate explicit action.
-    The CLI is for recovery only.
-  - Extension API (/api/ext/*): bypasses Access, so the app authenticates every request itself.
-    One key per install, created in the web view and shown once (copy/paste). 32+ random bytes, "wm_" prefix,
-    stored only as SHA-256, with name, created and last-used times, revocable.
-  - Local development: fixed test user, compiled only with the "dev" build tag. A dev build refuses to start
-    if it looks like production (non-loopback listener or Access configured).
+  - Handlers get the user from the request context (resolved by auth middleware), never from request input.
+  - Web routes sit behind Cloudflare Access; /api/ext/* bypasses it and must be authenticated by device key.
+  - Dev-only behaviour lives behind the "dev" build tag; production builds must not contain it.
 
   Operations:
   - Backups: scheduled VACUUM INTO snapshots to a mounted volume, keeping the last N, plus a download on the admin page.
