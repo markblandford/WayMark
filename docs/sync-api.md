@@ -1,0 +1,116 @@
+# Sync API
+
+The browser extension, and any other client, reads and replaces the user's bookmark tree through `/api/ext/tree`. Each accepted upload becomes a numbered **version**. All versions are kept, and you can restore any of them from the web view (see [history.md](history.md)).
+
+Every request needs a device key (see [devices.md](devices.md)):
+
+```
+Authorization: Bearer wm_...
+```
+
+The examples below use a local dev build (see [development.md](development.md)) and a key in `$KEY`:
+
+```sh
+export WM=http://127.0.0.1:8080
+export KEY=wm_...   # from the Devices page
+```
+
+## The tree format
+
+A tree has exactly four roots, always present, each an ordered list of nodes:
+
+| Root | Chromium | Firefox |
+|---|---|---|
+| `toolbar` | Bookmarks bar | Bookmarks Toolbar |
+| `menu` | (none) | Bookmarks Menu |
+| `other` | Other bookmarks | Other Bookmarks |
+| `mobile` | Mobile bookmarks | Mobile Bookmarks |
+
+A node is one of:
+
+| `type` | Fields |
+|---|---|
+| `folder` | `title`, `children` (ordered nodes), optional `added` |
+| `bookmark` | `title`, `url`, optional `added` |
+| `separator` | none |
+
+`added` is the time the browser says the item was added, in RFC 3339 (`2025-03-01T10:00:00Z`). Order is kept exactly. Any URL scheme is accepted, so bookmarklets (`javascript:`) and browser-internal URLs survive.
+
+```json
+{
+  "toolbar": [
+    {"type": "folder", "title": "Work", "added": "2025-03-01T10:00:00Z", "children": [
+      {"type": "bookmark", "title": "Go", "url": "https://go.dev/"},
+      {"type": "separator"}
+    ]}
+  ],
+  "menu": [],
+  "other": [],
+  "mobile": []
+}
+```
+
+Unknown roots, node types or fields are rejected, so mistakes surface instead of being silently dropped.
+
+**Limits:**
+- 10 MiB per request
+- 100,000 nodes
+- folders nested at most 25 deep
+- titles up to 1,000 characters
+- URLs up to 65,536 characters
+
+## Pull: `GET /api/ext/tree`
+
+```sh
+curl -i -H "Authorization: Bearer $KEY" $WM/api/ext/tree
+# HTTP/1.1 200 OK
+# Etag: "0"
+# {"version":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}
+```
+
+A user who has never synced gets version 0 and four empty roots.
+
+The `ETag` header is the version. To check cheaply whether anything changed, send the version you already have in `If-None-Match`. If it's still current, the answer is `304 Not Modified` with no body:
+
+```sh
+curl -i -H "Authorization: Bearer $KEY" -H 'If-None-Match: "1"' $WM/api/ext/tree
+# HTTP/1.1 304 Not Modified
+# Etag: "1"
+```
+
+## Push: `PUT /api/ext/tree`
+
+Send the whole tree and the version it was based on, as `base`, with `Content-Type: application/json`:
+
+```sh
+curl -i -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"base":0,"roots":{"toolbar":[{"type":"bookmark","title":"Go","url":"https://go.dev/"}],"menu":[],"other":[],"mobile":[]}}' \
+  $WM/api/ext/tree
+# HTTP/1.1 200 OK
+# Etag: "1"
+# {"changed":true,"version":1}
+```
+
+| Response | Meaning | What to do |
+|---|---|---|
+| `200 {"version":N,"changed":true}` | Stored as version N | Remember N as your base |
+| `200 {"version":N,"changed":false}` | Identical to the current version; nothing stored | Nothing |
+| `409 {"error":"stale","current":N}` | Someone else pushed (or restored) since your base | Pull, then push again on top of N if you still need to |
+| `400 {"error":"..."}` | The tree is invalid; the message names the node, e.g. `toolbar[0].children[3]: bookmark has no url` | Fix the client |
+| `413` | Body over 10 MiB | |
+| `415` | Content-Type is not `application/json` | |
+| `401 {"error":"unauthorized"}` | Missing, unknown or revoked key | Create a new key |
+
+For a user with no versions yet, `base` can be `0` or left out. Once versions exist, a push without a base is refused with 409. This stops a new device from silently replacing the tree.
+
+A stale push looks like this:
+
+```sh
+curl -i -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"base":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}' \
+  $WM/api/ext/tree
+# HTTP/1.1 409 Conflict
+# {"current":1,"error":"stale"}
+```
+
+If two devices push on the same base at the same moment, exactly one wins and the other gets 409.

@@ -14,6 +14,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/config"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 	"github.com/markblandford/waymark/internal/web"
 )
@@ -79,6 +80,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	handler, err := web.New(web.Deps{
 		Users:   userStore,
 		Keys:    apikeys.NewStore(d),
+		Tree:    tree.NewStore(d),
 		WebAuth: auth.NewWebAuthenticator(verifier),
 		Logger:  logger,
 	})

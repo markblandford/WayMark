@@ -13,6 +13,8 @@
   form.inline { display: inline; }
   .notice { background: #eef6ee; border: 1px solid #9c9; padding: .75rem; margin: 1rem 0; }
   .error { background: #fbeeee; border: 1px solid #c99; padding: .75rem; margin: 1rem 0; }
+  li.separator { list-style: none; }
+  li.separator hr { border: 0; border-top: 1px dashed #bbb; }
   code.key { display: block; padding: .5rem; background: #f4f4f4; word-break: break-all; font-size: 1rem; }
 </style>
 </head>
@@ -20,6 +22,7 @@
 {{if .User.ID}}
 <nav>
   <a href="/">WayMark</a>
+  <a href="/history">History</a>
   <a href="/devices">Devices</a>
   {{if .User.IsAdmin}}<a href="/admin/users">Users</a>{{end}}
   <span class="who">{{.User.Email}}</span>

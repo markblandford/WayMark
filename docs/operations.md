@@ -82,3 +82,24 @@ If you can no longer sign in as an admin (for example, your email changed):
 3. Sign in to WayMark with the new email. On the admin page you can now disable the old account if you no longer need it.
 
 If an admin account was disabled, `waymark user enable <email>` re-enables it.
+
+## Tree history storage
+
+Every sync that **changes** a user's bookmarks stores a complete copy of their tree as a new version (see [history.md](history.md)). Syncs that change nothing store nothing. Versions are gzip-compressed inside the same SQLite file (`tree_versions` table), so they're included in any backup of `/data`.
+
+There is **no pruning yet**: every version is kept. As a guide, a tree of 5,000 bookmarks in 100 folders takes about **120 KB** per version. At 10 changed syncs a day, that's about **440 MB a year** for that user. Smaller trees or fewer changes scale down proportionally.
+
+To see how much space history uses per user, query a copy of the database. The container has no `sqlite3`, so copy the whole `/data` folder out first, which keeps the `-wal` file with it:
+
+```sh
+docker cp waymark:/data ./waymark-data-copy
+sqlite3 -header -column ./waymark-data-copy/waymark.db \
+  "SELECT u.email, COUNT(*) AS versions, MAX(v.bookmarks) AS bookmarks, SUM(length(v.tree_gz)) AS stored_bytes
+   FROM tree_versions v JOIN users u ON u.id = v.user_id GROUP BY u.email;"
+# email            versions  bookmarks  stored_bytes
+# ---------------  --------  ---------  ------------
+# you@example.com  1         5000       119601
+```
+
+Outside a container, run the same `sqlite3` command against the database file directly.
+

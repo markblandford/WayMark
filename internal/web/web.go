@@ -13,6 +13,7 @@ import (
 
 	"github.com/markblandford/waymark/internal/apikeys"
 	"github.com/markblandford/waymark/internal/auth"
+	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 )
 
@@ -24,6 +25,7 @@ var templateFS embed.FS
 type Deps struct {
 	Users   *users.Store
 	Keys    *apikeys.Store
+	Tree    *tree.Store
 	WebAuth auth.Authenticator
 	Logger  *slog.Logger
 }
@@ -43,7 +45,8 @@ func New(d Deps) (http.Handler, error) {
 		d.Logger = slog.Default()
 	}
 	tmpl, err := template.New("").Funcs(template.FuncMap{
-		"when": formatTime,
+		"when":   formatTime,
+		"webURL": isWebURL,
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -57,6 +60,9 @@ func New(d Deps) (http.Handler, error) {
 	pages.HandleFunc("GET /devices", s.devices)
 	pages.HandleFunc("POST /devices", s.createDevice)
 	pages.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
+	pages.HandleFunc("GET /history", s.history)
+	pages.HandleFunc("GET /history/{version}", s.historyVersion)
+	pages.HandleFunc("POST /history/{version}/restore", s.historyRestore)
 
 	admin := auth.RequireAdmin(s.pageError)
 	pages.Handle("GET /admin/users", admin(http.HandlerFunc(s.adminUsers)))
@@ -65,6 +71,8 @@ func New(d Deps) (http.Handler, error) {
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/ext/me", s.apiMe)
+	api.HandleFunc("GET /api/ext/tree", s.apiTreeGet)
+	api.HandleFunc("PUT /api/ext/tree", s.apiTreePut)
 
 	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the
 	// browser marks as cross-site (Sec-Fetch-Site / Origin), which stops other

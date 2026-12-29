@@ -18,6 +18,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/auth/accesstest"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 )
 
@@ -30,6 +31,7 @@ type env struct {
 	db     *sql.DB
 	users  *users.Store
 	keys   *apikeys.Store
+	tree   *tree.Store
 	access *accesstest.Server
 	admin  users.User
 	friend users.User
@@ -44,12 +46,12 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { d.Close() })
 
-	e := &env{t: t, db: d, users: users.NewStore(d), keys: apikeys.NewStore(d), access: accesstest.New(t)}
+	e := &env{t: t, db: d, users: users.NewStore(d), keys: apikeys.NewStore(d), tree: tree.NewStore(d), access: accesstest.New(t)}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	kc := auth.NewKeyCache(e.access.CertsURL(), quiet)
 	v := &auth.Verifier{Issuer: accesstest.Issuer, Audience: accesstest.Audience, Keys: kc}
 
-	e.h, err = New(Deps{Users: e.users, Keys: e.keys, WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet})
+	e.h, err = New(Deps{Users: e.users, Keys: e.keys, Tree: e.tree, WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,37 @@
+{{define "nodes"}}
+<ul>
+{{range .}}
+  {{if eq .Type "folder"}}
+  <li class="folder"><strong>{{if .Title}}{{.Title}}{{else}}(untitled folder){{end}}</strong>{{if .Children}}{{template "nodes" .Children}}{{end}}</li>
+  {{else if eq .Type "bookmark"}}
+  <li class="bookmark">
+    {{if webURL .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a>
+    {{else}}{{if .Title}}{{.Title}}{{else}}(untitled){{end}}{{end}}
+    <small><code>{{.URL}}</code></small>
+  </li>
+  {{else}}
+  <li class="separator"><hr></li>
+  {{end}}
+{{end}}
+</ul>
+{{end}}
+
+{{template "head" .}}
+{{with .Data.Version}}
+<h1>Version {{.Number}}{{if .Current}} (current){{end}}</h1>
+<p>Saved {{when .CreatedAt}} {{if .RestoredFrom}}by restoring version {{.RestoredFrom}}{{else}}from {{.DeviceName}}{{end}}. {{.Bookmarks}} bookmarks in {{.Folders}} folders.</p>
+{{if not .Current}}
+<form method="post" action="/history/{{.Number}}/restore">
+  <button type="submit">Restore this version</button>
+</form>
+{{end}}
+{{end}}
+<p><a href="/history">Back to history</a></p>
+
+{{range .Data.Roots}}
+<h2>{{.Label}}</h2>
+{{template "nodes" .Nodes}}
+{{else}}
+<p>This version has no bookmarks.</p>
+{{end}}
+{{template "foot" .}}

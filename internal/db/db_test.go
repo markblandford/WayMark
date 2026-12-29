@@ -33,7 +33,7 @@ func tables(t *testing.T, path string) map[string]bool {
 func TestMigrate_FreshDB(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "w.db")
 	got := tables(t, path)
-	for _, want := range []string{"users", "api_keys"} {
+	for _, want := range []string{"users", "api_keys", "tree_versions"} {
 		if !got[want] {
 			t.Errorf("table %s missing", want)
 		}
@@ -55,8 +55,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 2 {
-		t.Errorf("user_version = %d, want 2", v)
+	if v != 3 {
+		t.Errorf("user_version = %d, want 3", v)
 	}
 }
 

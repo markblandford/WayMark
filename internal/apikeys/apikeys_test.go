@@ -144,7 +144,7 @@ func TestRevoke_OtherOwnerNoRows(t *testing.T) {
 	if err := keys.Revoke(ctx, a.ID, bKey.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
-	if _, err := keys.Authenticate(ctx, bPlain); err != nil {
+	if _, _, err := keys.Authenticate(ctx, bPlain); err != nil {
 		t.Errorf("B's key stopped working: %v", err)
 	}
 	if l, _ := keys.List(ctx, a.ID); len(l) != 0 {
@@ -159,20 +159,20 @@ func TestAuthenticate(t *testing.T) {
 	u, _ := us.Create(ctx, "me@example.com")
 	plain, k, _ := keys.Create(ctx, u.ID, "k")
 
-	got, err := keys.Authenticate(ctx, plain)
-	if err != nil || got.ID != u.ID || got.Email != "me@example.com" {
+	got, gotKey, err := keys.Authenticate(ctx, plain)
+	if err != nil || got.ID != u.ID || got.Email != "me@example.com" || gotKey != k.ID {
 		t.Fatalf("valid key: %+v, %v", got, err)
 	}
 
 	other, _ := Generate()
 	for _, bad := range []string{"", "nope", other} {
-		if _, err := keys.Authenticate(ctx, bad); !errors.Is(err, ErrInvalidKey) {
+		if _, _, err := keys.Authenticate(ctx, bad); !errors.Is(err, ErrInvalidKey) {
 			t.Errorf("%q: got %v", bad, err)
 		}
 	}
 
 	keys.Revoke(ctx, u.ID, k.ID)
-	if _, err := keys.Authenticate(ctx, plain); !errors.Is(err, ErrInvalidKey) {
+	if _, _, err := keys.Authenticate(ctx, plain); !errors.Is(err, ErrInvalidKey) {
 		t.Errorf("revoked: got %v", err)
 	}
 }

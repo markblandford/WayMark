@@ -162,10 +162,11 @@ func (s *Store) Revoke(ctx context.Context, userID, keyID int64) error {
 }
 
 // Authenticate returns the owner of an active key whose owner is enabled,
-// and records the use. Any failure is ErrInvalidKey (or a database error).
-func (s *Store) Authenticate(ctx context.Context, key string) (users.User, error) {
+// plus the key's ID, and records the use. Any failure is ErrInvalidKey (or a
+// database error).
+func (s *Store) Authenticate(ctx context.Context, key string) (users.User, int64, error) {
 	if !WellFormed(key) {
-		return users.User{}, ErrInvalidKey
+		return users.User{}, 0, ErrInvalidKey
 	}
 	var u users.User
 	var keyID int64
@@ -175,10 +176,10 @@ func (s *Store) Authenticate(ctx context.Context, key string) (users.User, error
 		 WHERE k.hash = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL`,
 		Hash(key)).Scan(&keyID, &u.ID, &u.Email, &u.IsAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
-		return users.User{}, ErrInvalidKey
+		return users.User{}, 0, ErrInvalidKey
 	}
 	if err != nil {
-		return users.User{}, err
+		return users.User{}, 0, err
 	}
 
 	// Only write if the stored time is older than the resolution. RFC 3339
@@ -189,7 +190,7 @@ func (s *Store) Authenticate(ctx context.Context, key string) (users.User, error
 		 WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
 		s.stamp(now), keyID, s.stamp(now.Add(-lastUsedResolution)))
 	if err != nil {
-		return users.User{}, err
+		return users.User{}, 0, err
 	}
-	return u, nil
+	return u, keyID, nil
 }

@@ -26,3 +26,20 @@ func UserFrom(ctx context.Context) (users.User, bool) {
 	u, ok := ctx.Value(ctxKey{}).(users.User)
 	return u, ok
 }
+
+// deviceKey is the context key for the device (API key) ID; a distinct type
+// from ctxKey, so the two values cannot collide.
+type deviceKey struct{}
+
+// WithDevice returns a copy of ctx carrying the ID of the device key that
+// authenticated the request.
+func WithDevice(ctx context.Context, keyID int64) context.Context {
+	return context.WithValue(ctx, deviceKey{}, keyID)
+}
+
+// DeviceFrom returns the authenticating device key's ID, if the request came
+// through the extension API.
+func DeviceFrom(ctx context.Context) (int64, bool) {
+	id, ok := ctx.Value(deviceKey{}).(int64)
+	return id, ok
+}
