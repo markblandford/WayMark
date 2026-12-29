@@ -25,10 +25,22 @@ context: |
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
   - Snapshots are browser-neutral (toolbar, menu, other, mobile); browser-specific mapping lives in the extension.
-  - Not built yet:
-    - First sync of a device: always store its local tree as a non-current snapshot. If the server is empty, upload it.
-      Otherwise ask once: "Use WayMark's bookmarks" (default, replaces local) or "Use this browser's bookmarks".
-    - The server writes to the tree only by adding to a fixed "WayMark Inbox" folder (mobile and web-view saves).
+  - When the extension pulls (built in the full-sync change):
+    - Check for a newer version when a browser window gains focus (at most once per 5 minutes),
+      before each push, and on "Sync now". Never on a timer or at startup by itself.
+      Checks use If-None-Match, so an unchanged tree costs a 304 with no body.
+    - Apply a newer server tree automatically only when this browser has no changes waiting
+      to be pushed. Otherwise pause and ask: "Use WayMark's bookmarks" / "Keep this browser's".
+    - First sync of a device: always store its local tree as a non-current snapshot. If the
+      server is empty, upload it. Otherwise ask once (same two choices, WayMark's is the default).
+  - Sync must never hang or slow down the browser:
+    - All sync work runs in the background script, asynchronously; event handlers (focus,
+      bookmark changes) only schedule work and return immediately.
+    - Every request has a timeout; one sync runs at a time; extra triggers coalesce.
+    - Applying a pulled tree makes the smallest set of native changes (not delete-and-recreate),
+      in small batches, and ignores the bookmark events its own changes cause.
+  - Not built yet: the server writes to the tree only by adding to a fixed "WayMark Inbox" folder
+    (mobile and web-view saves).
 
   Pages, labels, search:
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
