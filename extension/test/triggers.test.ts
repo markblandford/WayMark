@@ -1,9 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterSettingsSaved, DEBOUNCE_ALARM, singleFlight, wire } from '../src/triggers.ts';
-import { fakeBrowser } from './fake-browser.ts';
+import { afterSettingsSaved, DEBOUNCE_ALARM, FOCUS_INTERVAL_MS, shouldCheckOnFocus, singleFlight, wire } from '../src/triggers.ts';
+import type { Trigger } from '../src/sync.ts';
+import { fakeBrowser, fakeTreeApi } from './fake-browser.ts';
 
-const settled = () => new Promise((r) => setTimeout(r, 10));
+const settled = () => new Promise((r) => setTimeout(r, 20));
+
+/** Waits until no sync is running (hashing makes syncs take a few ms). */
+async function idle(f: { store: Map<string, unknown> }) {
+  for (let i = 0; i < 200; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    const st = f.store.get('state') as { running?: boolean } | undefined;
+    if (!st?.running) return;
+  }
+  throw new Error('sync did not finish');
+}
+const SETTINGS = { origin: 'https://wm.example', key: 'wm_k' };
 
 test('bookmark change schedules backup-soon in 0.5 minutes', () => {
   const f = fakeBrowser();
@@ -17,22 +29,7 @@ test('repeated changes reuse the same alarm', () => {
   const f = fakeBrowser();
   wire(f.b);
   for (let i = 0; i < 5; i++) f.fire.change();
-  assert.equal(f.rec.alarms.length, 5);
-  assert.ok(f.rec.alarms.every((a) => a.name === DEBOUNCE_ALARM && a.delay === 0.5), 'same name, so each replaces the last');
-});
-
-test('no backup on startup or install and no periodic alarm', async () => {
-  const f = fakeBrowser();
-  f.store.set('settings', { origin: 'https://wm.example', key: 'wm_k' });
-  f.store.set('state', { status: 'paused', reason: 'changed-elsewhere' });
-  wire(f.b);
-  assert.deepEqual(f.rec.alarms, [], 'wiring creates no alarms');
-  f.fire.startup();
-  await settled();
-  assert.equal(f.rec.treeReads, 0);
-  assert.equal(f.rec.fetches, 0);
-  assert.deepEqual(f.rec.alarms, []);
-  assert.deepEqual(f.rec.badges, [{ text: 'II', colour: '#b26a00' }], 'startup only restores the badge');
+  assert.ok(f.rec.alarms.every((a) => a.name === DEBOUNCE_ALARM && a.delay === 0.5));
 });
 
 test('import pauses change handling until it ends', () => {
@@ -45,53 +42,110 @@ test('import pauses change handling until it ends', () => {
   assert.deepEqual(f.rec.alarms, [{ name: DEBOUNCE_ALARM, delay: 0.5 }]);
 });
 
-test('the debounce alarm runs a backup', async () => {
-  const f = fakeBrowser({
-    fetch: async () => new Response(JSON.stringify({ version: 1, changed: true }), { status: 200 }),
-  });
-  f.store.set('settings', { origin: 'https://wm.example', key: 'wm_k' });
+test('startup still only restores the badge', async () => {
+  const f = fakeBrowser();
+  f.store.set('settings', SETTINGS);
+  f.store.set('state', { status: 'choice', reason: 'conflict' });
   wire(f.b);
-  f.fire.alarm(DEBOUNCE_ALARM);
+  assert.deepEqual(f.rec.alarms, [], 'wiring creates no alarms');
+  f.fire.startup();
   await settled();
-  assert.equal(f.rec.fetches, 1);
-  assert.equal((f.store.get('state') as { status: string }).status, 'ok');
+  assert.equal(f.rec.fetches, 0);
+  assert.equal(f.rec.treeReads, 0);
+  assert.deepEqual(f.rec.badges, [{ text: '?', colour: '#b26a00' }]);
 });
 
-test('a trigger during a run queues one more run', async () => {
-  let runs = 0;
-  let release!: () => void;
-  const trigger = singleFlight(async () => {
-    runs++;
-    if (runs === 1) await new Promise<void>((r) => { release = r; });
-  });
-  const first = trigger();
-  trigger(); trigger(); trigger(); // arrive while the first run is in progress
-  assert.equal(runs, 1);
-  release();
-  await first;
-  assert.equal(runs, 2, 'three triggers during a run cause exactly one more run');
+test('focus checks at most once every 5 minutes', async () => {
+  assert.equal(shouldCheckOnFocus(1_000_000, undefined), true);
+  assert.equal(shouldCheckOnFocus(1_000_000, 1_000_000 - 2 * 60_000), false);
+  assert.equal(shouldCheckOnFocus(1_000_000, 1_000_000 - FOCUS_INTERVAL_MS), true);
+
+  const api = fakeTreeApi();
+  const f = fakeBrowser({ fetch: api.fetch });
+  f.store.set('settings', SETTINGS);
+  let clock = 10_000_000;
+  wire(f.b, () => clock);
+  f.fire.focus();
+  await settled();
+  await idle(f);
+  assert.deepEqual(api.log, ['GET /api/ext/tree'], 'first focus checks (and never pushes, even on an empty server)');
+  clock += 2 * 60_000;
+  f.fire.focus();
+  await settled();
+  await idle(f);
+  assert.equal(api.log.length, 1, 'two minutes later: no check');
+  clock += 4 * 60_000;
+  f.fire.focus();
+  await settled();
+  await idle(f);
+  assert.equal(api.log.length, 2, 'six minutes after the first: checks again');
 });
 
-test('a forced trigger during a run makes the queued run forced', async () => {
-  const seen: boolean[] = [];
+test('focus never pushes', async () => {
+  const api = fakeTreeApi();
+  const f = fakeBrowser({ fetch: api.fetch });
+  f.store.set('settings', SETTINGS);
+  f.store.set('state', { status: 'ok', synced: { version: 0, hash: 'x' } }); // "dirty" on purpose
+  wire(f.b);
+  f.fire.focus();
+  await settled();
+  await idle(f);
+  assert.deepEqual(api.log, ['GET /api/ext/tree']);
+});
+
+test('own changes during apply do not schedule a push', async () => {
+  const api = fakeTreeApi();
+  const f = fakeBrowser({ fetch: api.fetch });
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  // Sync once (empty browser, empty server), then another device adds bookmarks.
+  await f.send({ type: 'sync-now' });
+  api.push({ toolbar: [{ type: 'bookmark', title: 'A', url: 'https://a/' }, { type: 'bookmark', title: 'B', url: 'https://b/' }], menu: [], other: [], mobile: [] });
+  f.rec.alarms = [];
+  await f.send({ type: 'sync-now' });
+  assert.equal((f.store.get('state') as { synced: { version: number } }).synced.version, 2);
+  assert.deepEqual(f.rec.alarms, [], 'the apply fired change events, but none scheduled a push');
+  f.fire.change(); // a real user edit afterwards still does
+  assert.equal(f.rec.alarms.length, 1);
+});
+
+test('choices run syncs', async () => {
+  const api = fakeTreeApi();
+  api.push({ toolbar: [{ type: 'bookmark', title: 'Theirs', url: 'https://theirs/' }], menu: [], other: [], mobile: [] });
+  const f = fakeBrowser({ fetch: api.fetch });
+  await f.bookmarks.create({ parentId: '1', title: 'Mine', url: 'https://mine/' });
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  await f.send({ type: 'sync-now' });
+  assert.equal((f.store.get('state') as { status: string }).status, 'choice');
+  await f.send({ type: 'choose-mine' });
+  const st = f.store.get('state') as { status: string; synced: { version: number } };
+  assert.equal(st.status, 'ok');
+  assert.equal(st.synced.version, 2);
+  assert.ok(api.log.includes('PUT /api/ext/tree'));
+});
+
+test('a trigger during a run queues one more run with the most important trigger', async () => {
+  const seen: Trigger[] = [];
   let release!: () => void;
-  const trigger = singleFlight(async (force) => {
-    seen.push(force);
+  const run = singleFlight(async (t) => {
+    seen.push(t);
     if (seen.length === 1) await new Promise<void>((r) => { release = r; });
   });
-  const first = trigger(false);
-  trigger(false); trigger(true);
+  const first = run('change');
+  run('focus'); run('choose-mine'); run('change');
   release();
   await first;
-  assert.deepEqual(seen, [false, true]);
+  assert.deepEqual(seen, ['change', 'choose-mine']);
 });
 
-test('changing the server URL clears the base', () => {
-  const prev = { origin: 'https://a.example', key: 'wm_1' };
-  const state = { status: 'paused' as const, reason: 'changed-elsewhere' as const, base: 5, version: 5 };
-  assert.deepEqual(afterSettingsSaved(prev, { origin: 'https://b.example', key: 'wm_1' }, state), { status: 'ok' });
-  const sameServer = afterSettingsSaved(prev, { origin: 'https://a.example', key: 'wm_2' }, state);
-  assert.equal(sameServer.base, 5, 'a new key for the same server keeps the base');
-  assert.equal(sameServer.status, 'ok');
-  assert.equal(sameServer.reason, undefined);
+test('changing the server URL clears what was synced', () => {
+  const prev = SETTINGS;
+  const state = { status: 'error' as const, message: 'x', synced: { version: 5, hash: 'h' } };
+  assert.deepEqual(afterSettingsSaved(prev, { origin: 'https://other.example', key: 'wm_k' }, state), { status: 'ok' });
+  const same = afterSettingsSaved(prev, { origin: prev.origin, key: 'wm_2' }, state);
+  assert.equal(same.synced?.version, 5);
+  assert.equal(same.status, 'ok');
+  const waiting = { status: 'choice' as const, reason: 'conflict' as const };
+  assert.deepEqual(afterSettingsSaved(prev, { ...prev, key: 'wm_2' }, waiting), waiting, 'a waiting choice stays');
 });

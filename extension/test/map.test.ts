@@ -34,7 +34,7 @@ test('maps Firefox roots and keeps separators', () => {
 test('skips and warns about unknown roots', () => {
   const m = mapTree(fixture('chromium-tree.json'));
   assert.equal(m.warnings.length, 1);
-  assert.match(m.warnings[0] ?? '', /Managed bookmarks/);
+  assert.match(m.warnings[0] ?? '', /Managed bookmarks.*not synced/);
   assert.ok(!JSON.stringify(m.roots).includes('Intranet'));
 });
 
@@ -63,4 +63,45 @@ test('keeps order, empty titles and empty folders', () => {
   assert.deepEqual(work.children[2], { type: 'folder', title: 'Empty', added: '2024-03-01T10:00:10.000Z', children: [] });
   const json = JSON.stringify(m.roots);
   assert.ok(json.includes('javascript:alert(1)'));
+});
+
+const chromium = (other: NativeNode[]): NativeNode[] => [{ id: '0', title: '', children: [
+  { id: '1', title: 'Bookmarks bar', children: [] },
+  { id: '2', title: 'Other bookmarks', children: other },
+  { id: '3', title: 'Mobile bookmarks', children: [] },
+] }];
+const menuFolder = (id: string): NativeNode => ({ id, title: 'Bookmarks Menu', children: [
+  { id: id + 'a', title: 'In menu', url: 'https://menu.example/' },
+  { id: id + 'b', title: '────────', url: 'about:blank#waymark-separator' },
+] });
+
+test('Chromium menu folder maps to the menu root', () => {
+  // By stored ID, even when it is not last.
+  const byId = mapTree(chromium([menuFolder('50'), { id: '51', title: 'Later', url: 'https://later/' }]), { menuFolderId: '50' });
+  assert.deepEqual(byId.roots.menu, [{ type: 'bookmark', title: 'In menu', url: 'https://menu.example/' }, { type: 'separator' }]);
+  assert.deepEqual(byId.roots.other.map((n) => n.type !== 'separator' && n.title), ['Later']);
+  assert.equal(byId.menuFolderId, '50');
+  // Fallback: the last folder titled "Bookmarks Menu".
+  const byTitle = mapTree(chromium([{ id: '60', title: 'News', url: 'https://news/' }, menuFolder('61')]));
+  assert.equal(byTitle.roots.menu.length, 2);
+  assert.equal(byTitle.roots.other.length, 1);
+  assert.equal(byTitle.menuFolderId, '61');
+});
+
+test('a Bookmarks Menu folder that is not last stays an ordinary folder', () => {
+  const m = mapTree(chromium([menuFolder('70'), { id: '71', title: 'News', url: 'https://news/' }]));
+  assert.deepEqual(m.roots.menu, []);
+  assert.equal(m.roots.other[0]?.type === 'folder' && m.roots.other[0].title, 'Bookmarks Menu');
+  assert.equal(m.menuFolderId, undefined);
+});
+
+test('separator stand-ins map to separators in both browsers', () => {
+  const c = mapTree(chromium([{ id: '80', title: '────────', url: 'about:blank#waymark-separator' }]));
+  assert.deepEqual(c.roots.other, [{ type: 'separator' }]);
+  const f = mapTree([{ id: 'root________', title: '', children: [
+    { id: 'menu________', title: 'Bookmarks Menu', type: 'folder', children: [{ id: 'x', title: '─', url: 'about:blank#waymark-separator', type: 'bookmark' }] },
+  ] }]);
+  assert.deepEqual(f.roots.menu, [{ type: 'separator' }]);
+  assert.equal(f.kind, 'firefox');
+  assert.equal(c.kind, 'chromium');
 });

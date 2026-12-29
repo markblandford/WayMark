@@ -1,0 +1,136 @@
+# Spec Delta
+
+## Purpose
+
+Brings WayMark's current bookmarks into the browser: checks for newer versions at natural moments, applies them automatically when nothing local would be lost, asks the user when it would, and changes only what differs without slowing the browser down.
+
+## ADDED Requirements
+
+### Requirement: When to check for a newer version
+The extension SHALL check whether the server has a newer version than this install last synced when a browser window gains focus (at most once every 5 minutes), before every push, and when the user chooses "Sync now". It SHALL NOT check on a timer or because the browser started. A check for an unchanged tree SHALL transfer no tree.
+
+#### Scenario: Coming back to the browser
+- **GIVEN** the last check was 10 minutes ago and another device has pushed version 8
+- **WHEN** a browser window gains focus
+- **THEN** the extension checks, finds version 8, and handles it as described below
+
+#### Scenario: Switching windows quickly
+- **GIVEN** a check ran 2 minutes ago
+- **WHEN** a browser window gains focus
+- **THEN** no check is made
+
+#### Scenario: Nothing new
+- **GIVEN** this install last synced version 7 and version 7 is still current
+- **WHEN** a check runs
+- **THEN** the server answers "not modified" without sending a tree, and nothing changes
+
+### Requirement: Changes waiting to be pushed
+This browser SHALL be considered to have changes waiting to be pushed exactly when its mapped tree differs from the tree of the version it last synced, however the difference arose, including edits made while the extension was not running.
+
+#### Scenario: Edit while the extension was not running
+- **GIVEN** this install last synced version 7, and a bookmark was renamed while the extension was disabled
+- **WHEN** the extension next checks
+- **THEN** it treats the browser as having changes waiting to be pushed
+
+### Requirement: Apply newer versions automatically when nothing would be lost
+When the server has a newer version and this browser has no changes waiting to be pushed, the extension SHALL apply the newer version to the browser's bookmarks without asking, and SHALL then record it as synced.
+
+#### Scenario: Another device added a bookmark
+- **GIVEN** this install synced version 7 and has no local changes, and another device pushed version 8 with one more bookmark
+- **WHEN** a focus check runs
+- **THEN** that bookmark appears in this browser, nothing else changes, and the extension records version 8
+
+#### Scenario: Restore in History reaches the browser
+- **GIVEN** this install synced version 5 with no local changes, and the user restored version 3 as version 6
+- **WHEN** the user chooses "Sync now"
+- **THEN** the browser's bookmarks become version 3's tree and the extension records version 6
+
+### Requirement: Identical trees are not a conflict
+When the server has a newer version and this browser's tree is identical to it, the extension SHALL record that version as synced without asking, pushing or changing any bookmark.
+
+#### Scenario: Browser sync already copied the change
+- **GIVEN** this install synced version 7, and the browser's own sync already copied another device's change, so the browser's tree equals version 8
+- **WHEN** a check runs
+- **THEN** the extension records version 8 and shows no conflict
+
+### Requirement: Ask on conflict
+When the server has a newer version and this browser has different changes waiting to be pushed, the extension SHALL change nothing, stop syncing, and ask the user to choose "Use WayMark's bookmarks" (the default) or "Keep this browser's", with a badge on the toolbar icon until they choose.
+
+#### Scenario: Both sides changed
+- **GIVEN** this install synced version 7 and the user added a bookmark here, while another device pushed version 8
+- **WHEN** the next check runs
+- **THEN** the extension changes nothing, shows the choice in the popup, and the toolbar icon shows a badge
+
+### Requirement: Use WayMark's bookmarks saves a snapshot first
+Choosing "Use WayMark's bookmarks" SHALL first save this browser's tree as a safety snapshot, and SHALL replace the browser's bookmarks with the server's current version only once the server has stored the snapshot or reported it as not needed. Otherwise nothing SHALL change and the choice SHALL be offered again.
+
+#### Scenario: Use WayMark's bookmarks
+- **GIVEN** the choice is waiting after a conflict
+- **WHEN** the user chooses "Use WayMark's bookmarks"
+- **THEN** this browser's tree is saved as a snapshot with reason `conflict`, then version 8 is applied to the browser, and syncing resumes
+
+#### Scenario: Snapshot cannot be saved
+- **GIVEN** the choice is waiting and the server is unreachable
+- **WHEN** the user chooses "Use WayMark's bookmarks"
+- **THEN** no bookmark is changed, the status shows the error, and the choice is offered again
+
+### Requirement: Keep this browser's pushes on top
+Choosing "Keep this browser's" SHALL push this browser's tree with the server's current version as the base and leave the browser's bookmarks unchanged. If yet another version arrived meanwhile, the choice SHALL be offered again.
+
+#### Scenario: Keep this browser's
+- **GIVEN** the choice is waiting and the server's current version is 8
+- **WHEN** the user chooses "Keep this browser's"
+- **THEN** this browser's tree is pushed as version 9 and the browser's bookmarks are unchanged
+
+### Requirement: First sync
+An install that has never synced SHALL upload this browser's tree when the server has no versions for the user. Otherwise it SHALL treat the browser's tree as having changes waiting to be pushed and ask the same choice as for a conflict, with "Use WayMark's bookmarks" as the default and the snapshot reason `first-sync`.
+
+#### Scenario: First browser
+- **GIVEN** the server has no versions for this user
+- **WHEN** a new install syncs for the first time
+- **THEN** it uploads the browser's tree as version 1
+
+#### Scenario: Second browser
+- **GIVEN** the server has versions and this browser's tree differs from the current one
+- **WHEN** a new install syncs for the first time
+- **THEN** it asks "Use WayMark's bookmarks" or "Keep this browser's", and choosing WayMark's saves a `first-sync` snapshot before replacing the bookmarks
+
+#### Scenario: Second browser already identical
+- **GIVEN** the server's current version equals this browser's tree
+- **WHEN** a new install syncs for the first time
+- **THEN** it records the current version without asking
+
+### Requirement: Change only what differs
+Applying a version SHALL make the smallest practical set of changes to the browser's bookmarks: items that are unchanged SHALL keep their identity and not be touched, an item that moved SHALL be moved rather than deleted and recreated, a renamed item SHALL be updated in place, and only items absent from the version SHALL be removed. After applying, the browser's mapped tree SHALL equal the applied version.
+
+#### Scenario: One bookmark moved
+- **GIVEN** the browser has 500 bookmarks, and the new version differs only by one bookmark moved to another folder
+- **WHEN** the version is applied
+- **THEN** exactly that bookmark is moved, keeping its identity, and no other bookmark is created, changed or removed
+
+#### Scenario: Result is verified
+- **WHEN** an apply finishes but the browser's tree does not equal the version (for example the user edited a bookmark during the apply)
+- **THEN** the extension does not record the version as synced, shows that the sync did not complete, and tries again at the next check
+
+### Requirement: Applying keeps the browser responsive
+Applying SHALL run in the background in small batches, yielding between batches, and SHALL NOT treat the bookmark events caused by its own changes as user edits.
+
+#### Scenario: Large apply
+- **GIVEN** a new version that adds 2,000 bookmarks
+- **WHEN** it is applied
+- **THEN** the changes are made in batches, the browser stays usable throughout, and no push is triggered by the extension's own changes
+
+### Requirement: Chromium stand-ins for menu and separators
+In Chromium browsers, applying a version SHALL place the `menu` root's contents in a folder titled "Bookmarks Menu" at the end of other bookmarks, and each separator as a bookmark titled "────────" with the URL `about:blank#waymark-separator`. Both SHALL map back to the `menu` root and separators when the tree is pushed, so a tree passing through a Chromium browser loses nothing. The "Bookmarks Menu" folder SHALL only exist while `menu` has contents.
+
+#### Scenario: Firefox menu survives a Chromium round trip
+- **GIVEN** a version whose `menu` holds a bookmark and a separator, pushed from Firefox
+- **WHEN** it is applied in Chromium and Chromium then pushes after an unrelated edit
+- **THEN** the pushed `menu` still holds the bookmark and the separator
+
+### Requirement: Recommend turning off the browser's bookmark sync
+The options page SHALL recommend turning off the browser's own bookmark sync for profiles that use WayMark, explaining that both syncing the same bookmarks can cause unnecessary prompts.
+
+#### Scenario: Tip shown
+- **WHEN** the user opens the options page
+- **THEN** it shows the recommendation to turn off the browser's own bookmark sync

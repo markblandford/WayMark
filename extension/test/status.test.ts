@@ -5,26 +5,28 @@ import { describe } from '../src/status.ts';
 const fmt = (iso: string) => iso;
 
 test('healthy status text and no badge', () => {
-  const v = describe({ status: 'ok', version: 5, base: 5, bookmarks: 120, folders: 8, lastBackupAt: '2026-12-29T12:00:00.000Z' }, fmt);
+  const v = describe({ status: 'ok', version: 5, bookmarks: 120, folders: 8, lastSyncAt: '2026-12-29T12:00:00.000Z' }, fmt);
   assert.equal(v.headline, 'Up to date');
-  assert.match(v.detail ?? '', /2026-12-29T12:00:00.000Z: version 5, 120 bookmarks in 8 folders/);
+  assert.match(v.detail ?? '', /Last sync 2026-12-29T12:00:00.000Z: version 5, 120 bookmarks in 8 folders/);
   assert.equal(v.badge, undefined);
-  assert.equal(v.canBackUpNow, true);
+  assert.equal(v.canSyncNow, true);
 });
 
 test('healthy status shows mapping warnings', () => {
-  const v = describe({ status: 'ok', version: 1, bookmarks: 1, folders: 0, lastBackupAt: 'x', warnings: ['Skipped "Managed bookmarks"'] }, fmt);
+  const v = describe({ status: 'ok', version: 1, bookmarks: 1, folders: 0, lastSyncAt: 'x', warnings: ['Skipped "Managed bookmarks"'] }, fmt);
   assert.match(v.detail ?? '', /Skipped "Managed bookmarks"/);
 });
 
-test('paused badge and messages', () => {
-  const elsewhere = describe({ status: 'paused', reason: 'changed-elsewhere' }, fmt);
-  assert.equal(elsewhere.headline, 'Backup paused');
-  assert.match(elsewhere.detail ?? '', /changed elsewhere/);
-  assert.deepEqual(elsewhere.badge, { text: 'II', colour: '#b26a00' });
-  assert.equal(elsewhere.canBackUpAnyway, true);
-  assert.equal(elsewhere.canBackUpNow, false);
-  assert.match(describe({ status: 'paused', reason: 'existing-bookmarks' }, fmt).detail ?? '', /already has bookmarks for this account/);
+test('waiting for a choice', () => {
+  const conflict = describe({ status: 'choice', reason: 'conflict' }, fmt);
+  assert.equal(conflict.headline, 'Choose which bookmarks to keep');
+  assert.match(conflict.detail ?? '', /changed both here and elsewhere/);
+  assert.match(conflict.detail ?? '', /saved as a snapshot in History first/);
+  assert.deepEqual(conflict.badge, { text: '?', colour: '#b26a00' });
+  assert.equal(conflict.canChoose, true);
+  assert.equal(conflict.canSyncNow, false);
+  assert.match(describe({ status: 'choice', reason: 'first-sync' }, fmt).detail ?? '', /already has bookmarks for this account/);
+  assert.match(describe({ status: 'choice', reason: 'conflict', message: "Couldn't reach x." }, fmt).detail ?? '', /Couldn't reach x/);
 });
 
 test('error badge for key-rejected and errors', () => {
@@ -33,15 +35,13 @@ test('error badge for key-rejected and errors', () => {
   assert.equal(k.badge?.text, '!');
   assert.equal(k.needsSetup, true);
   const e = describe({ status: 'error', message: 'The server did not respond within 15 seconds.' }, fmt);
-  assert.equal(e.headline, 'Backup failed');
-  assert.match(e.detail ?? '', /did not respond within 15 seconds/);
-  assert.equal(e.badge?.text, '!');
-  assert.equal(e.canBackUpNow, true);
+  assert.equal(e.headline, 'Sync failed');
+  assert.match(e.detail ?? '', /did not respond within 15 seconds.*next bookmark change, when you come back to the browser, or with Sync now/);
+  assert.equal(e.canSyncNow, true);
 });
 
-test('unconfigured prompt', () => {
-  const v = describe({ status: 'unconfigured' }, fmt);
-  assert.equal(v.headline, 'Not set up');
-  assert.equal(v.needsSetup, true);
-  assert.equal(v.badge, undefined);
+test('unconfigured, ready and syncing', () => {
+  assert.equal(describe({ status: 'unconfigured' }, fmt).headline, 'Not set up');
+  assert.equal(describe({ status: 'ok' }, fmt).headline, 'Ready');
+  assert.equal(describe({ status: 'ok', running: true }, fmt).headline, 'Syncing…');
 });

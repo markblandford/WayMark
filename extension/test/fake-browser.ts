@@ -1,15 +1,19 @@
-// An in-memory Browser for tests: records alarms, badges and requests, and
-// lets the test fire bookmark, import, alarm and startup events.
+// An in-memory Browser for tests: bookmarks live in a FakeBookmarks store
+// whose writes fire change events like a real browser; it records alarms and
+// badges, and lets the test fire import, alarm, focus and startup events.
+import type { BookmarkWriter } from '../src/apply.ts';
 import type { Browser, Message } from '../src/browser.ts';
-import type { NativeNode } from '../src/tree.ts';
+import { FakeBookmarks } from './fake-bookmarks.ts';
 
-export function fakeBrowser(opts: { tree?: NativeNode[]; fetch?: typeof fetch } = {}) {
+export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fetch } = {}) {
+  const bookmarks = opts.bookmarks ?? new FakeBookmarks('chromium');
   const store = new Map<string, unknown>();
   const listeners = {
     changed: [] as (() => void)[],
     importBegan: [] as (() => void)[],
     importEnded: [] as (() => void)[],
     startup: [] as (() => void)[],
+    focus: [] as (() => void)[],
     alarm: [] as ((n: string) => void)[],
   };
   let handler: ((m: Message) => Promise<unknown>) | undefined;
@@ -19,11 +23,23 @@ export function fakeBrowser(opts: { tree?: NativeNode[]; fetch?: typeof fetch } 
     fetches: 0,
     treeReads: 0,
   };
+  const fireChanged = () => listeners.changed.forEach((f) => f());
+  // Every write fires the change event synchronously, as early as possible:
+  // the harshest case for "own changes must not look like user edits".
+  const writer: BookmarkWriter = {
+    create: async (d) => { const r = await bookmarks.create(d); fireChanged(); return r; },
+    update: async (id, c) => { await bookmarks.update(id, c); fireChanged(); },
+    move: async (id, d) => { await bookmarks.move(id, d); fireChanged(); },
+    remove: async (id) => { await bookmarks.remove(id); fireChanged(); },
+    removeTree: async (id) => { await bookmarks.removeTree(id); fireChanged(); },
+  };
   const b: Browser = {
-    bookmarkTree: async () => { rec.treeReads++; return opts.tree ?? [{ id: '0', title: '', children: [] }]; },
+    bookmarkTree: async () => { rec.treeReads++; return bookmarks.getTree(); },
     onBookmarksChanged: (cb) => { listeners.changed.push(cb); },
     onImport: (began, ended) => { listeners.importBegan.push(began); listeners.importEnded.push(ended); },
     onStartup: (cb) => { listeners.startup.push(cb); },
+    onWindowFocused: (cb) => { listeners.focus.push(cb); },
+    writer,
     storage: {
       get: async <T>(k: string) => structuredClone(store.get(k)) as T | undefined,
       set: async (k, v) => { store.set(k, structuredClone(v)); },
@@ -45,15 +61,43 @@ export function fakeBrowser(opts: { tree?: NativeNode[]; fetch?: typeof fetch } 
   };
   return {
     b,
+    bookmarks,
     store,
     rec,
     fire: {
-      change: () => listeners.changed.forEach((f) => f()),
+      change: fireChanged,
       importBegan: () => listeners.importBegan.forEach((f) => f()),
       importEnded: () => listeners.importEnded.forEach((f) => f()),
       startup: () => listeners.startup.forEach((f) => f()),
+      focus: () => listeners.focus.forEach((f) => f()),
       alarm: (n: string) => listeners.alarm.forEach((f) => f(n)),
     },
     send: (m: Message) => handler!(m),
   };
+}
+
+/** A fetch that serves a tiny WayMark tree API from memory (for wiring tests). */
+export function fakeTreeApi() {
+  let version = 0;
+  let roots: unknown = { toolbar: [], menu: [], other: [], mobile: [] };
+  const log: string[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    const method = init.method ?? 'GET';
+    log.push(`${method} ${path}`);
+    if (method === 'GET' && path === '/api/ext/tree') {
+      const inm = (init.headers as Record<string, string>)['If-None-Match'];
+      if (inm === `"${version}"`) return new Response(null, { status: 304 });
+      return Response.json({ version, roots });
+    }
+    if (method === 'PUT' && path === '/api/ext/tree') {
+      const body = JSON.parse(String(init.body));
+      if ((body.base ?? 0) !== version) return Response.json({ error: 'stale', current: version }, { status: 409 });
+      version++;
+      roots = body.roots;
+      return Response.json({ version, changed: true });
+    }
+    return new Response('{}', { status: 404 });
+  }) as unknown as typeof fetch;
+  return { fetch: f, log, push: (r: unknown) => { version++; roots = r; } };
 }

@@ -1,37 +1,42 @@
-// Wires the background script: when backups run, one at a time, and what
-// each message from the popup and options page does. Takes a Browser, so it
-// is tested with a fake one.
+// Wires the background script: when syncs run, one at a time, and what each
+// message from the popup and options page does. Takes a Browser, so it is
+// tested with a fake one. Event handlers only schedule work and return.
 import { makeClient, type Result } from './api.ts';
-import { INITIAL, runBackup, type State } from './backup.ts';
+import { applyTree } from './apply.ts';
 import type { Browser, Message } from './browser.ts';
 import type { Settings } from './settings.ts';
 import { describe } from './status.ts';
+import { INITIAL, migrate, runSync, type State, type StoredState, type Trigger } from './sync.ts';
 
 export const DEBOUNCE_ALARM = 'backup-soon';
 export const DEBOUNCE_MINUTES = 0.5; // about 30 seconds after the last change
+export const FOCUS_INTERVAL_MS = 5 * 60 * 1000; // at most one focus check every 5 minutes
+
+/** Whether a window gaining focus should check for a newer version. */
+export function shouldCheckOnFocus(now: number, lastCheckAt: number | undefined): boolean {
+  return lastCheckAt === undefined || now - lastCheckAt >= FOCUS_INTERVAL_MS;
+}
+
+const PRIORITY: Record<Trigger, number> = { focus: 0, change: 1, 'sync-now': 2, 'choose-mine': 3, 'choose-waymark': 3 };
 
 /**
- * Runs fn one call at a time. A trigger that arrives during a run asks for
- * exactly one more run afterwards, however many triggers arrive; a forced
- * trigger makes that next run forced.
+ * Runs fn one call at a time. Triggers that arrive during a run collapse into
+ * exactly one more run afterwards, with the most important of them.
  */
-export function singleFlight(fn: (force: boolean) => Promise<void>): (force?: boolean) => Promise<void> {
+export function singleFlight(fn: (t: Trigger) => Promise<void>): (t: Trigger) => Promise<void> {
   let running: Promise<void> | undefined;
-  let again = false;
-  let againForced = false;
-  return (force = false) => {
+  let pending: Trigger | undefined;
+  return (t) => {
     if (running) {
-      again = true;
-      againForced ||= force;
+      if (!pending || PRIORITY[t] > PRIORITY[pending]) pending = t;
       return running;
     }
     running = (async () => {
-      let f = force;
-      for (;;) {
-        await fn(f);
-        if (!again) break;
-        f = againForced;
-        again = againForced = false;
+      let current: Trigger | undefined = t;
+      while (current) {
+        await fn(current);
+        current = pending;
+        pending = undefined;
       }
     })().finally(() => {
       running = undefined;
@@ -40,18 +45,20 @@ export function singleFlight(fn: (force: boolean) => Promise<void>): (force?: bo
   };
 }
 
-/** The state after new settings are saved: errors and pauses are cleared,
- *  and a different server starts from scratch. */
+/** The state after new settings are saved: a different server starts from
+ *  scratch; errors are cleared; a waiting choice stays waiting. */
 export function afterSettingsSaved(prev: Settings | undefined, next: Settings, state: State): State {
   if (!prev || prev.origin !== next.origin) return { status: 'ok' };
-  return { ...state, status: 'ok', reason: undefined, message: undefined, running: undefined };
+  if (state.status === 'key-rejected' || state.status === 'error') return { ...state, status: 'ok', message: undefined, running: undefined };
+  return state;
 }
 
-export function wire(b: Browser): { backup: (force?: boolean) => Promise<void> } {
+export function wire(b: Browser, now: () => number = Date.now): { sync: (t: Trigger) => Promise<void> } {
   let importing = false;
+  let applying = false;
 
   const settings = () => b.storage.get<Settings>('settings');
-  const state = async () => (await b.storage.get<State>('state')) ?? INITIAL;
+  const state = async (): Promise<State> => migrate((await b.storage.get<StoredState>('state')) ?? INITIAL);
   const client = (s: Settings | undefined) => (s ? makeClient({ origin: s.origin, key: s.key, fetch: b.fetch }) : undefined);
 
   async function save(next: State) {
@@ -59,41 +66,59 @@ export function wire(b: Browser): { backup: (force?: boolean) => Promise<void> }
     await b.setBadge(describe(next).badge);
   }
 
-  const backup = singleFlight(async (force) => {
+  const sync = singleFlight(async (trigger) => {
     const s = await settings();
     const before = await state();
-    if (s && (force || (before.status !== 'paused' && before.status !== 'key-rejected'))) {
+    const choosing = trigger === 'choose-waymark' || trigger === 'choose-mine';
+    const acts = s && (choosing ? before.status === 'choice' : before.status !== 'choice' && before.status !== 'key-rejected');
+    if (acts) {
       await save({ ...before, running: true });
+      await b.storage.set('lastCheckAt', now());
     }
-    const next = await runBackup({ client: client(s), readTree: () => b.bookmarkTree(), now: () => new Date() }, before, { force });
+    const next = await runSync({
+      client: client(s),
+      readTree: () => b.bookmarkTree(),
+      applyTree: async (target, menuFolderId) => {
+        applying = true; // our own bookmark events must not look like user edits
+        try {
+          return await applyTree(target, { read: () => b.bookmarkTree(), writer: b.writer }, { ...(menuFolderId && { menuFolderId }) });
+        } finally {
+          applying = false;
+        }
+      },
+      now: () => new Date(now()),
+    }, before, trigger);
     await save({ ...next, running: undefined });
   });
 
-  // Bookmark changes only schedule work: the handler returns immediately.
   b.onBookmarksChanged(() => {
-    if (!importing) b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES);
+    if (!importing && !applying) b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES);
   });
   b.onImport(
     () => { importing = true; },
     () => { importing = false; b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES); },
   );
   b.alarms.onAlarm((name) => {
-    if (name === DEBOUNCE_ALARM) void backup();
+    if (name === DEBOUNCE_ALARM) void sync('change');
+  });
+  b.onWindowFocused(() => {
+    void b.storage.get<number>('lastCheckAt').then((last) => {
+      if (shouldCheckOnFocus(now(), last)) return sync('focus');
+    });
   });
 
-  // At browser start only the badge is restored (a paused or failing backup
-  // stays visible). No backup runs at startup.
+  // At browser start only the badge is restored (a waiting choice or failing
+  // sync stays visible). Nothing syncs at startup.
   b.onStartup(() => {
     void state().then((st) => b.setBadge(describe(st).badge));
   });
 
   b.onMessage(async (msg: Message) => {
     switch (msg.type) {
-      case 'backup-now':
-        await backup(false);
-        return state();
-      case 'backup-anyway':
-        await backup(true);
+      case 'sync-now':
+      case 'choose-waymark':
+      case 'choose-mine':
+        await sync(msg.type);
         return state();
       case 'save-settings': {
         const next: Settings = { origin: msg.origin, key: msg.key };
@@ -110,5 +135,5 @@ export function wire(b: Browser): { backup: (force?: boolean) => Promise<void> }
     }
   });
 
-  return { backup };
+  return { sync };
 }

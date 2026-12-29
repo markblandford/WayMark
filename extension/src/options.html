@@ -9,7 +9,7 @@
 <body>
 <main>
   <h1>WayMark</h1>
-  <p>This browser backs up its bookmarks to your WayMark server. It only reads your bookmarks; it never changes them.</p>
+  <p>WayMark keeps this browser's bookmarks in sync with your WayMark server and your other browsers.</p>
 
   <h2>Connection</h2>
   <form id="settings">
@@ -22,14 +22,16 @@
     <button type="button" id="test">Test connection</button>
   </form>
   <p class="message" id="message" role="status"></p>
+  <p class="hint" id="browser-sync-tip"><strong>Tip:</strong> turn off your browser's own bookmark sync for this profile (Chrome Sync or Firefox Sync, bookmarks only). WayMark keeps your bookmarks in sync, and running both causes unnecessary prompts.</p>
 
-  <h2>Backup</h2>
+  <h2>Sync</h2>
   <div id="status">
     <p id="status-headline"></p>
     <p id="status-detail"></p>
   </div>
-  <button type="button" id="backup-now">Back up now</button>
-  <button type="button" id="backup-anyway">Back up this browser anyway</button>
+  <button type="button" id="choose-waymark" class="primary">Use WayMark's bookmarks</button>
+  <button type="button" id="choose-mine">Keep this browser's</button>
+  <button type="button" id="sync-now">Sync now</button>
 </main>
 </body>
 </html>

@@ -17,3 +17,4 @@ button { font: inherit; padding: .35rem .8rem; margin: .5rem .5rem 0 0; cursor: 
 #status[data-badge="!"] { border-color: var(--bad); }
 #status-headline { font-weight: 600; margin: 0; }
 #status-detail { margin: .25rem 0 0; }
+button.primary { font-weight: 600; }

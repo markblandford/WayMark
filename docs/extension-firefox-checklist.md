@@ -22,7 +22,26 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 
    `run:firefox` opens a fresh, temporary Firefox profile with WayMark installed. The lint must report **0 errors**. Three "UNSUPPORTED_API" warnings are expected (`onChildrenReordered`, `onImportBegan`, `onImportEnded`): those are Chromium-only events that the extension skips in Firefox.
 
-3. In that Firefox window, open <http://127.0.0.1:8080/devices> and create a key named `Firefox checklist`. Copy it.
+3. Create two device keys. The dev server signs everyone in as `dev@localhost`, so both belong to the same account. `Other device` lets you push changes with `curl` as if from a second browser.
+   1. In any browser, open <http://127.0.0.1:8080/devices>.
+   2. Under **Add a device**, enter `Firefox checklist`, select **Create key**, and copy the key from the **"Copy this key now"** box. It's only shown once.
+   3. Do the same with the name `Other device`.
+
+   Then, in the terminal you'll use for the `curl` commands below:
+
+   ```sh
+   export WM=http://127.0.0.1:8080
+   export KEY=wm_...      # the Firefox checklist key
+   export OTHER=wm_...    # the Other device key
+   ```
+
+   Or create the `Other device` key from the terminal in one step. Keep the `export` lines separate: on a single line, `$WM` isn't set yet when `curl` runs.
+
+   ```sh
+   export WM=http://127.0.0.1:8080
+   export OTHER=$(curl -s -d name='Other device' $WM/devices | grep -o 'wm_[A-Za-z0-9_-]\{43\}' | head -1)
+   echo $OTHER
+   ```
 
 ## Checks
 
@@ -30,10 +49,31 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 |---|---|---|
 | 1 | Open the extension's options (Extensions menu → WayMark → ⋯ → Options). Enter `http://waymark.example.com` and the key, and select **Save** | Refused: "Remote servers must use https://" |
 | 2 | Enter `http://127.0.0.1:8080` and the key, select **Save**, and **decline** the permission prompt | "WayMark needs access to your server… Nothing was saved." |
-| 3 | Select **Save** again and **allow** the prompt | "Saved." |
+| 3 | Select **Save** again and **allow** the prompt | "Saved." The page shows the tip to turn off the browser's own bookmark sync |
 | 4 | Select **Test connection** | "Connected as dev@localhost" |
-| 5 | Add a bookmark to the **Bookmarks Menu**, then a separator after it (right-click → Add Separator). Wait about 30 seconds | The toolbar popup shows "Up to date" (or "Backup paused… already has bookmarks" if the dev server already had versions; then select **Back up this browser anyway**) |
-| 6 | Open <http://127.0.0.1:8080/history> and **View** the current version | Under **Menu**: the bookmark, then a separator line; the version's "From" is `Firefox checklist` |
-| 7 | In History, **Restore** an earlier version. Then add another bookmark in Firefox and wait about 30 seconds | The popup shows "Backup paused" with a **II** badge on the toolbar icon. Firefox's bookmarks are unchanged: in this release a restore only changes WayMark's copy, and the backup pauses so the restore isn't overwritten |
-| 8 | Select **Back up this browser anyway** in the popup | "Up to date"; History shows a new current version from `Firefox checklist` |
-| 9 | Revoke the key on the Devices page, then select **Back up now** in the popup | "Device key not accepted", with a **!** badge |
+| 5 | Add a bookmark to the **Bookmarks Menu**, then a separator after it (right-click → Add Separator). Select **Sync now** in the popup | First sync: "Up to date", or, if the dev server already had versions, "Choose which bookmarks to keep" with a **?** badge. Then select **Keep this browser's**, which leads to "Up to date" |
+| 6 | Open <http://127.0.0.1:8080/history> and **View** the current version | Under **Menu**: the bookmark, then a separator line; "From" is `Firefox checklist` |
+| 7 | Push a change as the other device (command below), then switch to another application for **more than 5 minutes** and back to Firefox | Without selecting anything, the new bookmark "From other device" appears in Firefox's toolbar, and the popup shows the new version |
+| 8 | In History, **Restore** the version before "From other device" was added. Select **Sync now** in the popup | "From other device" disappears from Firefox; the popup shows the restored version as current |
+| 9 | Add a bookmark "Local edit" in Firefox, push another change as the other device (command below, again), and select **Sync now** | "Choose which bookmarks to keep" with a **?** badge; Firefox's bookmarks unchanged so far |
+| 10 | Select **Use WayMark's bookmarks** | "Local edit" disappears and the other device's change appears. In History, **Saved snapshots** lists one from `Firefox checklist`, "before resolving a conflict in WayMark's favour", and **View** shows "Local edit" in it |
+| 11 | Repeat check 9, and select **Keep this browser's** | Firefox's bookmarks unchanged; History shows a new current version from `Firefox checklist` |
+| 12 | Push a large change as the other device (the 2,000-bookmark command below), then select **Sync now**, and keep scrolling a web page while it applies | Firefox stays responsive; afterwards the 2,000 bookmarks are in Other Bookmarks and the popup shows "Up to date" |
+| 13 | Revoke the `Firefox checklist` key on the Devices page, then select **Sync now** in the popup | "Device key not accepted", with a **!** badge |
+
+**Push a change as the other device** (checks 7 and 9). This adds one bookmark to the toolbar on top of the server's current version:
+
+```sh
+curl -s -H "Authorization: Bearer $OTHER" $WM/api/ext/tree \
+  | python3 -c 'import json,sys; t=json.load(sys.stdin); t["roots"]["toolbar"].append({"type":"bookmark","title":"From other device","url":"https://other-device.example/"}); print(json.dumps({"base":t["version"],"roots":t["roots"]}))' \
+  | curl -s -X PUT -H "Authorization: Bearer $OTHER" -H 'Content-Type: application/json' --data-binary @- $WM/api/ext/tree
+# {"changed":true,"version":N}
+```
+
+**Push 2,000 bookmarks as the other device** (check 12):
+
+```sh
+curl -s -H "Authorization: Bearer $OTHER" $WM/api/ext/tree \
+  | python3 -c 'import json,sys; t=json.load(sys.stdin); t["roots"]["other"]+=[{"type":"bookmark","title":f"Bulk {i}","url":f"https://bulk{i}.example/"} for i in range(2000)]; print(json.dumps({"base":t["version"],"roots":t["roots"]}))' \
+  | curl -s -X PUT -H "Authorization: Bearer $OTHER" -H 'Content-Type: application/json' --data-binary @- $WM/api/ext/tree
+```

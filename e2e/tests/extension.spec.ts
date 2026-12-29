@@ -25,32 +25,63 @@ const test = base.extend<{}, { extContext: BrowserContext; sw: Worker; extension
 });
 test.describe.configure({ mode: 'serial' });
 
-const deviceName = `E2E Chromium ${Date.now()}`;
-let key = '';
+const stamp = Date.now();
+const deviceName = `E2E Chromium ${stamp}`;
+let key = ''; // this browser's key
+let otherKey = ''; // "another device"
 
-async function bookmarkCount(sw: Worker): Promise<number> {
+type Flat = { id: string; title: string; url?: string; parent?: string };
+
+/** Every bookmark and folder in the browser, flattened. */
+async function bookmarks(sw: Worker): Promise<Flat[]> {
   return sw.evaluate(async () => {
-    const count = (nodes: chrome.bookmarks.BookmarkTreeNode[]): number =>
-      nodes.reduce((n, b) => n + 1 + count(b.children ?? []), 0);
-    return count(await chrome.bookmarks.getTree());
+    const out: { id: string; title: string; url?: string; parent?: string }[] = [];
+    const walk = (ns: chrome.bookmarks.BookmarkTreeNode[]) => ns.forEach((n) => {
+      out.push({ id: n.id, title: n.title, url: n.url, parent: n.parentId });
+      walk(n.children ?? []);
+    });
+    walk(await chrome.bookmarks.getTree());
+    return out;
   });
 }
 
-async function currentVersion(page: Page): Promise<number> {
-  const res = await page.request.get(`${BASE}/api/ext/tree`, { headers: { Authorization: `Bearer ${key}` } });
-  return (await res.json()).version;
+async function serverTree(page: Page, k = key) {
+  const res = await page.request.get(`${BASE}/api/ext/tree`, { headers: { Authorization: `Bearer ${k}` } });
+  return res.json();
 }
 
-test('configure the extension and back up bookmarks', async ({ extContext, sw, extensionId }) => {
-  const page = await extContext.newPage();
+/** "Another device" pushes the server's current tree after edit(roots). */
+async function pushFromOtherDevice(page: Page, edit: (roots: any) => void) {
+  const cur = await serverTree(page, otherKey);
+  edit(cur.roots);
+  const res = await page.request.put(`${BASE}/api/ext/tree`, {
+    headers: { Authorization: `Bearer ${otherKey}` },
+    data: { base: cur.version, roots: cur.roots },
+  });
+  expect(res.status()).toBe(200);
+  return (await res.json()).version as number;
+}
 
-  // A device key for this browser, from the web view.
+async function newKey(page: Page, name: string): Promise<string> {
   await page.goto(`${BASE}/devices`);
-  await page.getByLabel('Name').fill(deviceName);
+  await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create key' }).click();
-  key = (await page.locator('#new-key').textContent())!.trim();
+  return (await page.locator('#new-key').textContent())!.trim();
+}
 
-  // Settings and Test connection.
+async function syncNow(page: Page, extensionId: string): Promise<Page> {
+  if (!page.url().startsWith(`chrome-extension://${extensionId}/popup.html`)) {
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  }
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  return page;
+}
+
+test('first sync keeps this browser\'s bookmarks', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  key = await newKey(page, deviceName);
+  otherKey = await newKey(page, `E2E other device ${stamp}`);
+
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await page.getByLabel('Server address').fill(BASE);
   await page.getByLabel('Device key').fill(key);
@@ -59,54 +90,100 @@ test('configure the extension and back up bookmarks', async ({ extContext, sw, e
   await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.locator('#message')).toHaveText('Connected as dev@localhost');
 
-  // The test (not the extension) creates bookmarks, through the extension's own API access.
   await sw.evaluate(async () => {
     const folder = await chrome.bookmarks.create({ parentId: '1', title: 'E2E Work' });
     await chrome.bookmarks.create({ parentId: folder.id, title: 'E2E Go', url: 'https://go.dev/e2e' });
     await chrome.bookmarks.create({ parentId: '2', title: 'E2E Other', url: 'https://other.example/e2e' });
   });
 
-  // Earlier test files already stored versions for the shared dev user, so
-  // this new install's first backup pauses; backing up anyway resumes.
-  await page.getByRole('button', { name: 'Back up now' }).click();
-  await expect(page.locator('#status-headline')).toHaveText('Backup paused');
+  // Earlier test files stored versions for the shared dev user: first sync asks.
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.locator('#status-headline')).toHaveText('Choose which bookmarks to keep');
   await expect(page.locator('#status-detail')).toContainText('already has bookmarks for this account');
-  await page.getByRole('button', { name: 'Back up this browser anyway' }).click();
+  await page.getByRole('button', { name: "Keep this browser's" }).click();
   await expect(page.locator('#status-headline')).toHaveText('Up to date');
-  await expect(page.locator('#status-detail')).toContainText('2 bookmarks in 1 folders');
 
-  // The server has the tree, and History names this device.
-  const tree = await (await page.request.get(`${BASE}/api/ext/tree`, { headers: { Authorization: `Bearer ${key}` } })).json();
+  const tree = await serverTree(page);
   const work = tree.roots.toolbar.find((n: { title?: string }) => n.title === 'E2E Work');
   expect(work.children[0]).toMatchObject({ type: 'bookmark', title: 'E2E Go', url: 'https://go.dev/e2e' });
-  expect(tree.roots.other[0]).toMatchObject({ title: 'E2E Other' });
   await page.goto(`${BASE}/history`);
   await expect(page.getByRole('row').filter({ hasText: `${tree.version} (current)` })).toContainText(deviceName);
 });
 
-test('pause after a restore and back up anyway', async ({ extContext, sw, extensionId }) => {
+test('another device\'s change arrives on Sync now', async ({ extContext, sw, extensionId }) => {
   const page = await extContext.newPage();
-  const before = await currentVersion(page);
-  const bookmarksBefore = await bookmarkCount(sw);
+  const before = await bookmarks(sw);
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'From other device', url: 'https://other-device.example/' }));
 
-  // Restore an earlier version in the web view: the server moves on without this browser.
-  await page.goto(`${BASE}/history`);
-  await page.getByRole('button', { name: `Restore version ${before - 1}` }).click();
-  await expect(page.getByRole('status')).toContainText(`as version ${before + 1}`);
-
-  // The next backup pauses, and the browser's bookmarks are untouched.
-  const popup = await extContext.newPage();
-  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await popup.getByRole('button', { name: 'Back up now' }).click();
-  await expect(popup.locator('#status-headline')).toHaveText('Backup paused');
-  await expect(popup.locator('#status-detail')).toContainText('changed elsewhere');
-  expect(await bookmarkCount(sw)).toBe(bookmarksBefore);
-
-  // Backing up anyway puts this browser's tree on top, from this device.
-  await popup.getByRole('button', { name: 'Back up this browser anyway' }).click();
+  const popup = await syncNow(await extContext.newPage(), extensionId);
   await expect(popup.locator('#status-headline')).toHaveText('Up to date');
-  expect(await currentVersion(page)).toBe(before + 2);
+  const after = await bookmarks(sw);
+  expect(after.some((b) => b.title === 'From other device')).toBe(true);
+  // Everything that was already there kept its identity.
+  for (const b of before) expect(after.find((a) => a.id === b.id)?.title).toBe(b.title);
+});
+
+test('a restore in History reaches the browser', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  const { version } = await serverTree(page);
   await page.goto(`${BASE}/history`);
-  await expect(page.getByRole('row').filter({ hasText: `${before + 2} (current)` })).toContainText(deviceName);
-  expect(await bookmarkCount(sw)).toBe(bookmarksBefore);
+  await page.getByRole('button', { name: `Restore version ${version - 1}`, exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(`as version ${version + 1}`);
+
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  expect((await bookmarks(sw)).some((b) => b.title === 'From other device')).toBe(false);
+  await expect(popup.locator('#status-detail')).toContainText(`version ${version + 1}`);
+});
+
+test('conflict: use WayMark\'s saves a snapshot', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Local conflict', url: 'https://local-conflict.example/' }));
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'Remote conflict', url: 'https://remote-conflict.example/' }));
+
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Choose which bookmarks to keep');
+  await expect(popup.locator('#status-detail')).toContainText('changed both here and elsewhere');
+  await popup.getByRole('button', { name: "Use WayMark's bookmarks" }).click();
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+
+  const titles = (await bookmarks(sw)).map((b) => b.title);
+  expect(titles).toContain('Remote conflict');
+  expect(titles).not.toContain('Local conflict');
+  await page.goto(`${BASE}/history`);
+  const snapshots = page.locator('#snapshots');
+  await expect(snapshots).toContainText(deviceName);
+  await expect(snapshots).toContainText("before resolving a conflict in WayMark's favour");
+});
+
+test('Firefox menu and separators survive Chromium', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  await pushFromOtherDevice(page, (r) => {
+    r.menu = [{ type: 'bookmark', title: 'Menu item', url: 'https://menu.example/' }, { type: 'separator' }];
+    r.toolbar.push({ type: 'separator' });
+  });
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+
+  const all = await bookmarks(sw);
+  const otherChildren = all.filter((b) => b.parent === '2');
+  const menuFolder = otherChildren[otherChildren.length - 1]!;
+  expect(menuFolder.title).toBe('Bookmarks Menu');
+  expect(all.filter((b) => b.parent === menuFolder.id).map((b) => b.title)).toEqual(['Menu item', '────────']);
+  expect(all.some((b) => b.parent === '1' && b.url === 'about:blank#waymark-separator')).toBe(true);
+
+  // An unrelated edit, pushed from Chromium, keeps the menu and separators.
+  await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Unrelated', url: 'https://unrelated.example/' }));
+  await popup.getByRole('button', { name: 'Sync now' }).click();
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const tree = await serverTree(page);
+  expect(tree.roots.menu).toEqual([{ type: 'bookmark', title: 'Menu item', url: 'https://menu.example/', added: expect.any(String) }, { type: 'separator' }]);
+  expect(tree.roots.toolbar.some((n: { type: string }) => n.type === 'separator')).toBe(true);
+  expect(tree.roots.other.some((n: { title?: string }) => n.title === 'Bookmarks Menu')).toBe(false);
+});
+
+test('options recommend turning off browser bookmark sync', async ({ extContext, extensionId }) => {
+  const page = await extContext.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.locator('#browser-sync-tip')).toContainText("turn off your browser's own bookmark sync");
 });

@@ -1,6 +1,6 @@
 // Shared rendering for the popup and options page.
-import type { State } from './backup.ts';
 import { describe } from './status.ts';
+import type { State } from './sync.ts';
 
 export function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -15,6 +15,7 @@ export function renderStatus(state: State | undefined): void {
   $('status-headline').textContent = v.headline;
   $('status-detail').textContent = v.detail ?? '';
   $('status').dataset.badge = v.badge ? v.badge.text : '';
-  $('backup-now').hidden = !v.canBackUpNow;
-  $('backup-anyway').hidden = !v.canBackUpAnyway;
+  $('sync-now').hidden = !v.canSyncNow;
+  $('choose-waymark').hidden = !v.canChoose;
+  $('choose-mine').hidden = !v.canChoose;
 }

@@ -44,10 +44,9 @@ A snapshot identical to your current version is never saved, because there would
 
 ## What a restore does to your browsers
 
-**In this release, restoring changes only WayMark's copy. It does not change the bookmarks in any browser.** The extension only backs up for now (see [extension.md](extension.md)):
+A restore creates a new current version, and browsers that sync with WayMark pick it up:
 
-- On its next backup, a browser sees that WayMark's current version didn't come from it. It **pauses** (badge **II**) rather than overwrite your restore.
-- If you select **Back up this browser anyway**, the browser's bookmarks become the current version again. The restored version stays in History.
-- To get restored bookmarks back into a browser, open the version in History and copy what you need.
+- A browser with **no changes waiting to be sent** applies it at its next check: when you come back to the browser, or with **Sync now**. Only what differs is changed.
+- A browser **with** waiting changes asks you to choose: **Use WayMark's bookmarks**, which saves the browser's bookmarks as a snapshot first, or **Keep this browser's**, which makes the browser's bookmarks current again and leaves the restore in History.
 
-Bringing a restored version back into your browsers automatically comes with full sync. For other API clients, a restore shows up as a 409 on their next push (see [sync-api.md](sync-api.md)).
+See [extension.md](extension.md#conflicts). For other API clients, a restore shows up as a 409 on their next push (see [sync-api.md](sync-api.md)).

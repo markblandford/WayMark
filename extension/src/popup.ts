@@ -1,4 +1,4 @@
-import type { State } from './backup.ts';
+import type { State } from './sync.ts';
 import { chromeBrowser } from './browser.ts';
 import { $, renderStatus } from './ui.ts';
 
@@ -8,8 +8,9 @@ async function refresh(): Promise<void> {
   renderStatus(await b.storage.get<State>('state'));
 }
 
-$('backup-now').addEventListener('click', () => void b.sendMessage({ type: 'backup-now' }));
-$('backup-anyway').addEventListener('click', () => void b.sendMessage({ type: 'backup-anyway' }));
+$('sync-now').addEventListener('click', () => void b.sendMessage({ type: 'sync-now' }));
+$('choose-waymark').addEventListener('click', () => void b.sendMessage({ type: 'choose-waymark' }));
+$('choose-mine').addEventListener('click', () => void b.sendMessage({ type: 'choose-mine' }));
 $('open-options').addEventListener('click', (e) => {
   e.preventDefault();
   void chrome.runtime.openOptionsPage();

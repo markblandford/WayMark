@@ -1,13 +1,15 @@
 // The only file that touches the browser's extension APIs. Everything else
 // gets a Browser and can be tested with a fake one.
 //
-// Read-only by construction: there is no way to create, update, move or
-// remove bookmarks through this interface.
+// Bookmark writes are only exposed as a BookmarkWriter, and only apply.ts
+// calls it (checked by test/readonly.test.ts).
+import type { BookmarkWriter } from './apply.ts';
 import type { NativeNode } from './tree.ts';
 
 export type Message =
-  | { type: 'backup-now' }
-  | { type: 'backup-anyway' }
+  | { type: 'sync-now' }
+  | { type: 'choose-waymark' }
+  | { type: 'choose-mine' }
   | { type: 'save-settings'; origin: string; key: string }
   | { type: 'test-connection' };
 
@@ -16,6 +18,9 @@ export interface Browser {
   onBookmarksChanged(cb: () => void): void;
   onImport(began: () => void, ended: () => void): void;
   onStartup(cb: () => void): void;
+  /** A browser window gained focus (not fired when all windows lose focus). */
+  onWindowFocused(cb: () => void): void;
+  writer: BookmarkWriter;
   storage: {
     get<T>(key: string): Promise<T | undefined>;
     set(key: string, value: unknown): Promise<void>;
@@ -49,6 +54,18 @@ export function chromeBrowser(): Browser {
       chrome.bookmarks.onImportEnded?.addListener(ended);
     },
     onStartup: (cb) => chrome.runtime.onStartup.addListener(cb),
+    onWindowFocused(cb) {
+      chrome.windows.onFocusChanged.addListener((windowId) => {
+        if (windowId !== chrome.windows.WINDOW_ID_NONE) cb();
+      });
+    },
+    writer: {
+      create: (d) => chrome.bookmarks.create(d as chrome.bookmarks.CreateDetails),
+      update: (id, changes) => chrome.bookmarks.update(id, changes),
+      move: (id, dest) => chrome.bookmarks.move(id, dest),
+      remove: (id) => chrome.bookmarks.remove(id),
+      removeTree: (id) => chrome.bookmarks.removeTree(id),
+    },
     storage: {
       async get<T>(key: string) {
         const r = await chrome.storage.local.get(key);

@@ -1,10 +1,10 @@
 # Browser extension
 
-The WayMark extension **backs up** a browser's bookmarks to your WayMark server. Every time you change your bookmarks, the whole bookmark tree is sent to WayMark and kept as a version you can view and restore (see [history.md](history.md)).
+The WayMark extension keeps a browser's bookmarks **in sync** with your WayMark server, and through it with your other browsers. It works with the browser's own bookmarks: you keep using the bookmarks bar, menu and manager as usual.
 
-In this release the extension **only reads** your bookmarks. It never creates, changes, moves or deletes them, so it can't damage your browser's bookmarks. Bringing bookmarks back into a browser comes in a later release.
-
-Use it in **one browser**. If two browsers back up to the same account, the second one pauses (see [Statuses](#statuses)).
+- **Your changes go up.** About 30 seconds after you stop editing bookmarks, the whole bookmark tree is sent to WayMark and kept as a version in History (see [history.md](history.md)).
+- **Other changes come down.** When you come back to the browser, WayMark checks for a newer version, from another browser or a restore in History, and applies it.
+- **Nothing unique is thrown away.** If both sides changed, WayMark asks which to keep. Before it ever replaces this browser's bookmarks, it saves them as a snapshot in History.
 
 ## Installing
 
@@ -18,7 +18,7 @@ npm run build
 
 **Chromium (Chrome, Edge, Brave, Vivaldi):** open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose `extension/dist/chromium`. It stays installed across restarts.
 
-**Firefox:** release versions of Firefox only accept unsigned extensions as **temporary** add-ons, which are removed when Firefox restarts. Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and choose `extension/dist/firefox/manifest.json`. For permanent use, back up from a Chromium browser for now, or use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false`.
+**Firefox:** release versions of Firefox only accept unsigned extensions as **temporary** add-ons, which are removed when Firefox restarts. Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and choose `extension/dist/firefox/manifest.json`. For permanent use, sync from Chromium browsers for now, or use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false`.
 
 ## Setting up
 
@@ -26,47 +26,81 @@ npm run build
 2. Open the extension's **Options**. In Chromium, right-click the WayMark toolbar icon and select **Options**. Enter:
    - **Server address:** your WayMark address, such as `https://waymark.example.com`. Remote servers must use `https://`; `http://` is only accepted for `localhost` and `127.0.0.1`.
    - **Device key:** the key you copied. It's stored only in this browser.
-3. Select **Save**. The browser asks you to allow access to your WayMark server: allow it. The extension asks for that one site only. If you decline, nothing is saved.
+3. Select **Save**, and allow the browser's prompt to access your WayMark server. The extension asks for that one site only. If you decline, nothing is saved.
 4. Select **Test connection**. It should say **Connected as** followed by your email.
-5. Select **Back up now** for the first backup.
+5. **Turn off the browser's own bookmark sync** for this profile, in Chrome Sync or Firefox Sync settings. Only the bookmarks part; passwords and other data are unaffected. WayMark now keeps your bookmarks in sync, and running both causes unnecessary prompts.
+6. Select **Sync now** for the first sync (see below).
 
-## What is backed up
+## First sync
 
-The whole bookmark tree: folders, bookmarks, separators (Firefox), their order, titles, URLs and "added" dates. The browser's top-level bookmark folders map onto WayMark's four roots:
+What happens depends on what WayMark already has:
+
+- **Nothing yet** (your first browser): this browser's bookmarks are uploaded as version 1.
+- **The same bookmarks as this browser:** nothing to do; the browser is marked as in sync.
+- **Different bookmarks:** you're asked to choose:
+  - **Use WayMark's bookmarks** (the default) replaces this browser's bookmarks with WayMark's. This browser's bookmarks are first saved as a snapshot in History ("before using WayMark's bookmarks on first sync"), so you can restore them.
+  - **Keep this browser's** makes this browser's bookmarks the current version. WayMark's previous version stays in History.
+
+## When it syncs
+
+| When | What happens |
+|---|---|
+| About **30 seconds after you stop changing bookmarks** | Checks for a newer version, then sends your changes |
+| A browser window **gains focus**, at most once every 5 minutes | Checks for a newer version and applies it. It never sends your changes; that waits for an edit or Sync now |
+| **Sync now** in the popup or options | Checks, applies and sends, as needed |
+
+There are **no** timed syncs, and nothing happens just because the browser started. A check that finds nothing new costs almost nothing: the server answers "not modified" without sending the tree.
+
+When a newer version arrives and this browser has **no changes waiting to be sent**, it's applied automatically. Edits made while the extension wasn't running count as waiting changes too. If this browser's bookmarks already equal the newer version, for example because the browser's own sync copied them, WayMark just notes that it's in sync.
+
+### How bookmarks are changed
+
+WayMark changes **only what differs**:
+- Bookmarks that didn't change aren't touched.
+- A moved bookmark is moved, not deleted and recreated, so the browser keeps its favicon, and in Firefox its tags and keyword.
+- Changes are made in small batches in the background, so the browser stays responsive.
+- Afterwards WayMark checks the result. If you edited bookmarks at the same moment and the result doesn't match, it doesn't count the sync as done and tries again at the next check.
+
+Bookmarks WayMark *creates* in a browser carry the time they were created there, because browsers don't let extensions set a bookmark's "added" date.
+
+## Conflicts
+
+If **both** this browser and WayMark changed since the last sync, for example you edited a bookmark here while another browser synced, or you restored a version in History, the extension changes nothing and asks you to choose. The toolbar icon shows a **?** badge.
+
+- **Use WayMark's bookmarks** first saves this browser's bookmarks as a snapshot in History ("before resolving a conflict in WayMark's favour"), and only then replaces them. If the snapshot can't be saved, for example because the server is unreachable, nothing changes and you're asked again.
+- **Keep this browser's** sends this browser's bookmarks as the new current version. Other browsers pick them up at their next check.
+
+Restoring a version in History is a deliberate change. A browser with no waiting changes applies it at its next check, and a browser with waiting changes asks.
+
+## What is synced
+
+The whole bookmark tree: folders, bookmarks, separators, their order, titles and URLs. The browsers' top-level folders map onto WayMark's four roots:
 
 | WayMark | Chromium | Firefox |
 |---|---|---|
 | Toolbar | Bookmarks bar | Bookmarks Toolbar |
-| Menu | (none) | Bookmarks Menu |
+| Menu | a **"Bookmarks Menu"** folder at the end of Other bookmarks | Bookmarks Menu |
 | Other bookmarks | Other bookmarks | Other Bookmarks |
 | Mobile | Mobile bookmarks | Mobile Bookmarks |
 
-Any other top-level folder, such as Chrome's company-managed bookmarks, is skipped, and the status says so.
+Chromium has no bookmarks menu and no separators, so WayMark uses stand-ins there:
+- **Menu:** a folder called **Bookmarks Menu** at the end of Other bookmarks. It's only there while the menu has contents.
+- **Separators:** bookmarks titled `────────` pointing to `about:blank#waymark-separator`.
 
-## When backups happen
+Both turn back into the real menu and separators when synced, so nothing is lost when bookmarks pass through Chromium. A folder of your own called "Bookmarks Menu" elsewhere stays an ordinary folder.
 
-- About **30 seconds after you stop changing bookmarks**: adding, editing, moving or deleting. Several quick edits result in one backup.
-- When you select **Back up now** in the popup or the options page.
-
-There are **no** timed backups and no backup when the browser starts. If bookmarks changed while the extension wasn't running, for example through the browser's own sync, they're included in the next backup, because each backup sends the whole tree. The popup shows when the last backup happened.
-
-A backup that changes nothing creates no new version.
-
-## Restoring a version
-
-Restoring a version in WayMark's History **doesn't change your browser's bookmarks** in this release, because the extension only reads them. After a restore, the next backup pauses (see below), so the restore isn't overwritten by accident. To get restored bookmarks back into the browser, open the version in History and copy what you need. Restoring into the browser automatically comes with full sync.
+Any other top-level folder, such as Chrome's company-managed bookmarks, isn't synced, and the status says so.
 
 ## Statuses
 
-The toolbar popup, and the options page, show the current status. The toolbar icon has a badge only when something needs your attention.
+The popup and options page show the current status. The toolbar icon has a badge only when something needs your attention.
 
 | Status | Badge | Meaning and what to do |
 |---|---|---|
 | **Not set up** | | Open the options and connect to your server |
-| **Ready** | | Connected but no backup yet: change a bookmark or select **Back up now** |
-| **Backing up…** | | A backup is in progress |
-| **Up to date** | | The last backup succeeded; the time, version and counts are shown |
-| **Backup paused**: bookmarks were changed elsewhere | **II** | WayMark's current version didn't come from this browser: you restored a version in History, or another browser backed up. Backups stop so that nothing is overwritten silently. Select **Back up this browser anyway** to make this browser's bookmarks the current version; earlier versions stay in History |
-| **Backup paused**: WayMark already has bookmarks for this account | **II** | This browser is new to an account that already has versions. Same choice: **Back up this browser anyway**, or leave it paused |
+| **Ready** | | Connected, not synced yet: select **Sync now** |
+| **Syncing…** | | A sync is in progress |
+| **Up to date** | | The last sync succeeded; the time, version and counts are shown |
+| **Choose which bookmarks to keep** | **?** | First sync or a conflict: see above |
 | **Device key not accepted** | **!** | The key was revoked or is wrong. Create a new key on the Devices page and save it in the options |
-| **Backup failed** | **!** | The server couldn't be reached, didn't answer within 15 seconds, or refused the tree (its message is shown). There's no automatic retry: the next bookmark change or **Back up now** tries again |
+| **Sync failed** | **!** | The server couldn't be reached, didn't answer within 15 seconds, refused the tree (its message is shown), or bookmarks changed during an update. It's tried again at the next bookmark change, when you come back to the browser, or with **Sync now** |

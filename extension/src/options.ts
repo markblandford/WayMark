@@ -1,5 +1,5 @@
 import type { Result } from './api.ts';
-import type { State } from './backup.ts';
+import type { State } from './sync.ts';
 import { chromeBrowser } from './browser.ts';
 import { beginSave, connectionMessage } from './options-logic.ts';
 import type { Settings } from './settings.ts';
@@ -50,8 +50,9 @@ $('test').addEventListener('click', async () => {
   say(m.text, m.ok);
 });
 
-$('backup-now').addEventListener('click', () => void b.sendMessage({ type: 'backup-now' }));
-$('backup-anyway').addEventListener('click', () => void b.sendMessage({ type: 'backup-anyway' }));
+$('sync-now').addEventListener('click', () => void b.sendMessage({ type: 'sync-now' }));
+$('choose-waymark').addEventListener('click', () => void b.sendMessage({ type: 'choose-waymark' }));
+$('choose-mine').addEventListener('click', () => void b.sendMessage({ type: 'choose-mine' }));
 
 b.storage.onChanged(async (k) => {
   if (k === 'state') renderStatus(await b.storage.get<State>('state'));
