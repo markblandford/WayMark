@@ -103,7 +103,7 @@ A push whose tree is identical to the current version SHALL succeed without crea
 - **THEN** the system responds with version 7, reports no change, and the history still ends at version 7
 
 ### Requirement: Versions record their origin
-Each version SHALL record when it was created and where it came from: the device key that pushed it, the version it was restored from, or the snapshot it was restored from. The device's name SHALL remain available after the key is revoked.
+Each version SHALL record when it was created and where it came from: the device key that pushed it, the version it was restored from, the snapshot it was restored from, or an Inbox save (from a named device or from the web view). The device's name SHALL remain available after the key is revoked.
 
 #### Scenario: Push records the device
 - **WHEN** the key named "Laptop Firefox" pushes version 4
@@ -118,6 +118,10 @@ Each version SHALL record when it was created and where it came from: the device
 - **GIVEN** "Laptop Chrome" saved a snapshot
 - **WHEN** the user restores that snapshot as version 9
 - **THEN** version 9 records that it was restored from the snapshot saved by "Laptop Chrome"
+
+#### Scenario: Inbox saves record where they came from
+- **WHEN** the key named "Phone" saves to the Inbox as version 10, and the web view saves to the Inbox as version 11
+- **THEN** version 10 records an Inbox save from "Phone", and version 11 an Inbox save from the web view
 
 ### Requirement: Trees are scoped to their owner
 Each user SHALL have their own tree and version numbering. A device SHALL only pull and push its owner's tree.

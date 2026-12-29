@@ -7,7 +7,7 @@ Lets a user see every version of their bookmark tree in the web view and bring a
 ## Requirements
 
 ### Requirement: History list
-A signed-in user SHALL be able to list their tree versions, newest first. Each entry SHALL show the version number, creation time, origin (device name, "restored from version N", or "restored from a snapshot from <device>"), and the number of bookmarks and folders, with the current version marked.
+A signed-in user SHALL be able to list their tree versions, newest first. Each entry SHALL show the version number, creation time, origin (device name, "restored from version N", "restored from a snapshot from <device>", or "added to Inbox from <device>" / "added to Inbox from the web view"), and the number of bookmarks and folders, with the current version marked.
 
 #### Scenario: Versions are listed newest first
 - **GIVEN** the user has versions 1 to 3, where version 3 was pushed by "Laptop Chrome"
@@ -24,6 +24,11 @@ A signed-in user SHALL be able to list their tree versions, newest first. Each e
 - **GIVEN** version 9 was restored from a snapshot saved by "Laptop Chrome"
 - **WHEN** the user opens History
 - **THEN** version 9's origin reads "restored from a snapshot from Laptop Chrome"
+
+#### Scenario: Versions from Inbox saves
+- **GIVEN** version 10 was an Inbox save from "Phone" and version 11 one from the web view
+- **WHEN** the user opens History
+- **THEN** their origins read "added to Inbox from Phone" and "added to Inbox from the web view"
 
 ### Requirement: View a version
 A signed-in user SHALL be able to view the tree of any of their versions, read-only, showing each root with its folders, bookmarks and separators in order.
