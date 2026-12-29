@@ -1,10 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Each run gets a fresh database, so tests never depend on leftover state.
-const dbPath = join(mkdtempSync(join(tmpdir(), 'waymark-e2e-')), 'waymark.db');
+// The test database lives in e2e/.data (git-ignored). This file is loaded by
+// the main process and again by each worker; only the main process (no
+// TEST_WORKER_INDEX) empties the folder, so every run starts from a fresh
+// database. global-teardown.ts removes the folder when the run ends.
+export const dataDir = join(import.meta.dirname, '.data');
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  rmSync(dataDir, { recursive: true, force: true });
+  mkdirSync(dataDir, { recursive: true });
+}
+const dbPath = join(dataDir, 'waymark.db');
 const port = 18090;
 
 export default defineConfig({
@@ -21,6 +28,7 @@ export default defineConfig({
   },
   // Builds the extension (including the e2e variant) before any test runs.
   globalSetup: './global-setup.ts',
+  globalTeardown: './global-teardown.ts',
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /extension\.spec\.ts/ },
     // The dev server has one shared test user, so the extension journeys run

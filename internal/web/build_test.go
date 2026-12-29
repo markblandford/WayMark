@@ -22,6 +22,7 @@ import (
 // handler exactly as serve does (auth.NewWebAuthenticator) and checks that a
 // loopback request without an Access JWT is not served as any user.
 func TestProd_NoTestUserWithoutJWT(t *testing.T) {
+	t.Parallel()
 	if auth.DevMode {
 		t.Fatal("production build reports DevMode")
 	}

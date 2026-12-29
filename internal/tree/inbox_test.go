@@ -10,6 +10,7 @@ import (
 )
 
 func TestNormalizeInboxInput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, url, title, wantURL, wantTitle, wantErr string
 	}{
@@ -45,6 +46,7 @@ func fold(title string, ch ...Node) Node {
 }
 
 func TestAddToInbox_CreatesFolderAtToolbarStart(t *testing.T) {
+	t.Parallel()
 	in := Roots{Toolbar: []Node{fold("Work", bmk("Go", "https://go.dev/"))}}
 	out, added, _ := AddToInbox(in, "https://new.example/", "New")
 	if !added {
@@ -60,6 +62,7 @@ func TestAddToInbox_CreatesFolderAtToolbarStart(t *testing.T) {
 }
 
 func TestAddToInbox_NewestFirst(t *testing.T) {
+	t.Parallel()
 	in := Roots{Toolbar: []Node{fold(InboxTitle, bmk("Old", "https://old/"))}}
 	out, _, _ := AddToInbox(in, "https://new/", "New")
 	got := out.Toolbar[0].Children
@@ -72,6 +75,7 @@ func TestAddToInbox_NewestFirst(t *testing.T) {
 }
 
 func TestAddToInbox_FollowsMovedInbox(t *testing.T) {
+	t.Parallel()
 	in := Roots{
 		Menu:  []Node{fold(InboxTitle)},
 		Other: []Node{fold(InboxTitle)},
@@ -92,6 +96,7 @@ func TestAddToInbox_FollowsMovedInbox(t *testing.T) {
 }
 
 func TestAddToInbox_NestedSameNameIsNotInbox(t *testing.T) {
+	t.Parallel()
 	in := Roots{Other: []Node{fold("Archive", fold(InboxTitle))}}
 	out, _, _ := AddToInbox(in, "https://x/", "X")
 	if len(out.Toolbar) != 1 || out.Toolbar[0].Title != InboxTitle {
@@ -103,6 +108,7 @@ func TestAddToInbox_NestedSameNameIsNotInbox(t *testing.T) {
 }
 
 func TestAddToInbox_AlreadyInInbox(t *testing.T) {
+	t.Parallel()
 	in := Roots{Toolbar: []Node{fold(InboxTitle, fold("Later", bmk("Go", "https://go.dev/")))}}
 	out, added, _ := AddToInbox(in, "https://go.dev/", "Go again")
 	if added {
@@ -114,6 +120,7 @@ func TestAddToInbox_AlreadyInInbox(t *testing.T) {
 }
 
 func TestAddToInbox_AlsoInPaths(t *testing.T) {
+	t.Parallel()
 	in := Roots{
 		Toolbar: []Node{fold("Work", bmk("Go", "https://go.dev/"), fold("Lang", bmk("Go", "https://go.dev/"), bmk("Go2", "https://go.dev/")))},
 		Other:   []Node{bmk("Go", "https://go.dev/")},
@@ -126,6 +133,7 @@ func TestAddToInbox_AlsoInPaths(t *testing.T) {
 }
 
 func TestSaveToInbox_CreatesVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
@@ -140,6 +148,7 @@ func TestSaveToInbox_CreatesVersion(t *testing.T) {
 }
 
 func TestSaveToInbox_NoVersionsYet(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	res, err := f.store.SaveToInbox(context.Background(), f.userID, InboxWeb, 0, "https://x/", "X")
 	if err != nil || res.Version != 1 {
@@ -148,6 +157,7 @@ func TestSaveToInbox_NoVersionsYet(t *testing.T) {
 }
 
 func TestSaveToInbox_AlreadyInInboxNoVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	f.store.SaveToInbox(ctx, f.userID, InboxWeb, 0, "https://x/", "X")
@@ -161,6 +171,7 @@ func TestSaveToInbox_AlreadyInInboxNoVersion(t *testing.T) {
 }
 
 func TestSaveToInbox_TreeLimitRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	full := Roots{}
@@ -179,6 +190,7 @@ func TestSaveToInbox_TreeLimitRefused(t *testing.T) {
 }
 
 func TestSaveToInbox_RecordsOrigin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	phone := f.newKey(f.userID, "Phone")
@@ -194,6 +206,7 @@ func TestSaveToInbox_RecordsOrigin(t *testing.T) {
 }
 
 func TestSaveToInbox_ConcurrentWithPush(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("base"))

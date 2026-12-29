@@ -10,6 +10,7 @@ import (
 )
 
 func TestDevTripwire_NonLoopback(t *testing.T) {
+	t.Parallel()
 	for _, addr := range []string{"0.0.0.0:8080", ":8080", "192.168.1.10:8080", "[::]:8080", "example.com:8080", "garbage"} {
 		err := DevPreflight(config.Serve{Listen: addr})
 		if err == nil || !strings.Contains(err.Error(), "only listen on loopback") {
@@ -24,6 +25,7 @@ func TestDevTripwire_NonLoopback(t *testing.T) {
 }
 
 func TestDevTripwire_AccessConfigured(t *testing.T) {
+	t.Parallel()
 	for _, cfg := range []config.Serve{
 		{Listen: "127.0.0.1:8080", AccessTeamDomain: "t.cloudflareaccess.com"},
 		{Listen: "127.0.0.1:8080", AccessAUD: "abc"},

@@ -11,6 +11,7 @@ func inboxBody(url, title string) string {
 }
 
 func TestInboxAPI_Created201(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	phone, _ := e.newKey(e.friend, "Phone")
 	e.pushOK(phone, "", "a")
@@ -25,6 +26,7 @@ func TestInboxAPI_Created201(t *testing.T) {
 }
 
 func TestInboxAPI_AlreadyInInbox200(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	want(t, mustReq(e, key, inboxBody("https://x.example/", "X")), 201)
@@ -41,6 +43,7 @@ func mustReq(e *env, key, body string) resp {
 }
 
 func TestInboxAPI_AlsoIn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"roots":{"toolbar":[{"type":"folder","title":"Work","children":[`+
@@ -50,6 +53,7 @@ func TestInboxAPI_AlsoIn(t *testing.T) {
 }
 
 func TestInboxAPI_Invalid400(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	for name, body := range map[string]string{
@@ -69,12 +73,14 @@ func TestInboxAPI_Invalid400(t *testing.T) {
 }
 
 func TestInboxAPI_TooLarge413(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	want(t, mustReq(e, key, inboxBody("https://x/", strings.Repeat("t", 300<<10))), 413)
 }
 
 func TestInboxAPI_WrongContentType415(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("POST", "/api/ext/inbox", key, inboxBody("https://x/", "X"), "Content-Type", "text/plain")
@@ -82,11 +88,13 @@ func TestInboxAPI_WrongContentType415(t *testing.T) {
 }
 
 func TestInboxAPI_NeedsKey401(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, mustReq(e, "", inboxBody("https://x/", "X")), 401)
 }
 
 func TestInboxAPI_ThenPushWithOldBase409(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	laptop, _ := e.newKey(e.friend, "Laptop")
 	phone, _ := e.newKey(e.friend, "Phone")

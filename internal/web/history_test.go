@@ -8,11 +8,13 @@ import (
 )
 
 func TestHistoryPage_NoVersions(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/history", "friend@example.com", nil), 200, "Nothing has been synced yet")
 }
 
 func TestHistoryPage_NewestFirst(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	firefox, _ := e.newKey(e.friend, "Laptop Firefox")
 	chrome, _ := e.newKey(e.friend, "Laptop Chrome")
@@ -60,6 +62,7 @@ func tableRows(html string) []string {
 }
 
 func TestHistoryPage_RevokedDeviceStillNamed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, k := e.newKey(e.friend, "Old Tablet")
 	e.pushOK(key, "", "a")
@@ -68,6 +71,7 @@ func TestHistoryPage_RevokedDeviceStillNamed(t *testing.T) {
 }
 
 func TestHistoryView_ShowsTree(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "first")
@@ -90,6 +94,7 @@ func TestHistoryView_ShowsTree(t *testing.T) {
 }
 
 func TestHistoryView_BookmarkletAsText(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"roots":{"toolbar":[`+
@@ -103,12 +108,14 @@ func TestHistoryView_BookmarkletAsText(t *testing.T) {
 }
 
 func TestHistoryView_Missing404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/history/99", "friend@example.com", nil), 404)
 	want(t, e.web("GET", "/history/abc", "friend@example.com", nil), 404)
 }
 
 func TestHistoryView_OtherUser404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.admin, "k")
 	e.pushOK(key, "", "admin-secret")
@@ -120,6 +127,7 @@ func TestHistoryView_OtherUser404(t *testing.T) {
 }
 
 func TestHistoryRestore_CreatesVersion(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	for i, title := range []string{"one", "two", "three", "four", "wiped"} {
@@ -146,6 +154,7 @@ func TestHistoryRestore_CreatesVersion(t *testing.T) {
 }
 
 func TestHistoryRestore_CurrentNoChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -160,6 +169,7 @@ func TestHistoryRestore_CurrentNoChange(t *testing.T) {
 }
 
 func TestHistoryRestore_OtherUser404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.admin, "k")
 	e.pushOK(key, "", "a")
@@ -175,6 +185,7 @@ func TestHistoryRestore_OtherUser404(t *testing.T) {
 }
 
 func TestHistoryRestore_DevicePicksUp(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	for i, title := range []string{"one", "two", "three", "good", "bad"} {
@@ -193,6 +204,7 @@ func TestHistoryRestore_DevicePicksUp(t *testing.T) {
 }
 
 func TestHistory_CrossSiteRestoreRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")

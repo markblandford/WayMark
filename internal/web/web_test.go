@@ -135,11 +135,13 @@ func want(t *testing.T, r resp, code int, contains ...string) {
 // ---- web-authentication ----
 
 func TestWebAuth_ValidJWT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/", "friend@example.com", nil), 200, "Signed in as friend@example.com")
 }
 
 func TestWebAuth_MissingJWT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("GET", "/devices", "", nil)
 	want(t, r, 401)
@@ -149,6 +151,7 @@ func TestWebAuth_MissingJWT(t *testing.T) {
 }
 
 func TestWebAuth_InvalidJWT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	good := accesstest.Claims("friend@example.com")
 	for name, tok := range map[string]string{
@@ -175,11 +178,13 @@ func with(m map[string]any, k string, v any) map[string]any {
 }
 
 func TestWebAuth_EmailCaseInsensitive(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/", "Friend@Example.COM", nil), 200, "Signed in as friend@example.com")
 }
 
 func TestWebAuth_UnknownEmail403(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/", "stranger@example.com", nil), 403, "No WayMark account exists")
 	if _, err := e.users.ByEmail(context.Background(), "stranger@example.com"); err == nil {
@@ -188,12 +193,14 @@ func TestWebAuth_UnknownEmail403(t *testing.T) {
 }
 
 func TestWebAuth_DisabledUser403(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.users.Disable(context.Background(), e.friend.ID)
 	want(t, e.web("GET", "/", "friend@example.com", nil), 403, "disabled")
 }
 
 func TestWebAuth_NoKeysFailsClosed503(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.access.Down.Store(true)
 	r := e.web("GET", "/devices", "friend@example.com", nil)
@@ -204,6 +211,7 @@ func TestWebAuth_NoKeysFailsClosed503(t *testing.T) {
 }
 
 func TestAPIAuth_WorksWithoutAccessKeys(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.access.Down.Store(true)
 	plain, _ := e.newKey(e.friend, "k")
@@ -211,6 +219,7 @@ func TestAPIAuth_WorksWithoutAccessKeys(t *testing.T) {
 }
 
 func TestWebAuth_CrossSitePostRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	form := url.Values{"email": {"evil@example.com"}}
 	r := e.web("POST", "/admin/users", "admin@example.com", form, "Sec-Fetch-Site", "cross-site")
@@ -225,6 +234,7 @@ func TestWebAuth_CrossSitePostRejected(t *testing.T) {
 var keyRE = regexp.MustCompile(`wm_[A-Za-z0-9_-]{43}`)
 
 func TestDevicesPage_KeyShownOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("POST", "/devices", "friend@example.com", url.Values{"name": {"Laptop Firefox"}})
 	want(t, r, 200, "Copy this key now", "Laptop Firefox")
@@ -241,6 +251,7 @@ func TestDevicesPage_KeyShownOnce(t *testing.T) {
 }
 
 func TestDevicesPage_NameRequired(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("POST", "/devices", "friend@example.com", url.Values{"name": {"  "}}), 400, "name is required")
 	if l, _ := e.keys.List(context.Background(), e.friend.ID); len(l) != 0 {
@@ -249,6 +260,7 @@ func TestDevicesPage_NameRequired(t *testing.T) {
 }
 
 func TestDevicesPage_RevokeImmediate(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	chrome, _ := e.newKey(e.friend, "Laptop Chrome")
 	firefox, fk := e.newKey(e.friend, "Laptop Firefox")
@@ -262,6 +274,7 @@ func TestDevicesPage_RevokeImmediate(t *testing.T) {
 }
 
 func TestDevicesPage_RevokeOtherUser404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	adminKey, ak := e.newKey(e.admin, "Admin laptop")
 	want(t, e.web("POST", "/devices/"+itoa(ak.ID)+"/revoke", "friend@example.com", url.Values{}), 404)
@@ -269,6 +282,7 @@ func TestDevicesPage_RevokeOtherUser404(t *testing.T) {
 }
 
 func TestDevicesPage_ListsOnlyOwnKeys(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.newKey(e.admin, "Admin secret laptop")
 	e.newKey(e.friend, "Friend phone")
@@ -280,6 +294,7 @@ func TestDevicesPage_ListsOnlyOwnKeys(t *testing.T) {
 }
 
 func TestDevicesPage_ShowsLastUsed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	plain, _ := e.newKey(e.friend, "k")
 	want(t, e.web("GET", "/devices", "friend@example.com", nil), 200, "never")
@@ -291,6 +306,7 @@ func TestDevicesPage_ShowsLastUsed(t *testing.T) {
 }
 
 func TestAPIAuth_ValidKey(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	plain, _ := e.newKey(e.friend, "k")
 	want(t, e.api("/api/ext/me", plain), 200,
@@ -298,6 +314,7 @@ func TestAPIAuth_ValidKey(t *testing.T) {
 }
 
 func TestAPIAuth_MissingMalformedUnknown401(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	unknown, _ := apikeys.Generate()
 	for name, key := range map[string]string{"missing": "", "no prefix": "abc123", "unknown": unknown} {
@@ -314,11 +331,13 @@ func TestAPIAuth_MissingMalformedUnknown401(t *testing.T) {
 }
 
 func TestAPIAuth_AccessJWTAlone401(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.api("/api/ext/me", "", auth.AccessHeader, e.access.Token("friend@example.com")), 401)
 }
 
 func TestAPIAuth_DisabledOwner401(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	plain, _ := e.newKey(e.friend, "k")
 	// Disable directly in the database, bypassing the key revocation that
@@ -332,6 +351,7 @@ func TestAPIAuth_DisabledOwner401(t *testing.T) {
 // ---- user-accounts (admin page) ----
 
 func TestAdmin_NonAdmin403(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("GET", "/admin/users", "friend@example.com", nil), 403)
 	want(t, e.web("POST", "/admin/users", "friend@example.com", url.Values{"email": {"x@example.com"}}), 403)
@@ -345,6 +365,7 @@ func TestAdmin_NonAdmin403(t *testing.T) {
 }
 
 func TestAdmin_AddUser(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("POST", "/admin/users", "admin@example.com", url.Values{"email": {"New@Example.com"}})
 	if r.code != 303 {
@@ -361,6 +382,7 @@ func TestAdmin_AddUser(t *testing.T) {
 }
 
 func TestAdmin_AddInvalidEmail(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("POST", "/admin/users", "admin@example.com", url.Values{"email": {"not-an-email"}}), 400, "not a valid email")
 	all, _ := e.users.List(context.Background())
@@ -370,6 +392,7 @@ func TestAdmin_AddInvalidEmail(t *testing.T) {
 }
 
 func TestAdmin_GrantAdmin(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("POST", "/admin/users/"+itoa(e.friend.ID)+"/grant-admin", "admin@example.com", url.Values{})
 	if r.code != 303 {
@@ -379,6 +402,7 @@ func TestAdmin_GrantAdmin(t *testing.T) {
 }
 
 func TestAdmin_LastAdminProtected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := itoa(e.admin.ID)
 	want(t, e.web("POST", "/admin/users/"+id+"/remove-admin", "admin@example.com", url.Values{}), 409, "At least one enabled admin")
@@ -390,6 +414,7 @@ func TestAdmin_LastAdminProtected(t *testing.T) {
 }
 
 func TestAdmin_DisableThenKeyRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	k1, _ := e.newKey(e.friend, "one")
 	k2, _ := e.newKey(e.friend, "two")
@@ -405,6 +430,7 @@ func TestAdmin_DisableThenKeyRejected(t *testing.T) {
 }
 
 func TestAdmin_ReenableKeepsKeysRevoked(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	k, _ := e.newKey(e.friend, "one")
 	id := itoa(e.friend.ID)
@@ -418,6 +444,7 @@ func TestAdmin_ReenableKeepsKeysRevoked(t *testing.T) {
 }
 
 func TestAdmin_UnknownUser404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("POST", "/admin/users/9999/disable", "admin@example.com", url.Values{}), 404)
 }

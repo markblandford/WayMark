@@ -62,6 +62,7 @@ func (e *env) versionCount(u users.User) int {
 }
 
 func TestTreeAPI_PullEmptyUser(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, h := e.apiReq("GET", "/api/ext/tree", key, "")
@@ -72,6 +73,7 @@ func TestTreeAPI_PullEmptyUser(t *testing.T) {
 }
 
 func TestTreeAPI_PullCurrent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -84,6 +86,7 @@ func TestTreeAPI_PullCurrent(t *testing.T) {
 }
 
 func TestTreeAPI_NotModified304(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -96,6 +99,7 @@ func TestTreeAPI_NotModified304(t *testing.T) {
 }
 
 func TestTreeAPI_ChangedSinceLastPull(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -105,6 +109,7 @@ func TestTreeAPI_ChangedSinceLastPull(t *testing.T) {
 }
 
 func TestTreeAPI_PushCreatesVersion(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "Laptop Firefox")
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, pushBody("", "a"))
@@ -121,6 +126,7 @@ func TestTreeAPI_PushCreatesVersion(t *testing.T) {
 }
 
 func TestTreeAPI_PushIdenticalUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -132,6 +138,7 @@ func TestTreeAPI_PushIdenticalUnchanged(t *testing.T) {
 }
 
 func TestTreeAPI_PushStale409(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -148,6 +155,7 @@ func TestTreeAPI_PushStale409(t *testing.T) {
 }
 
 func TestTreeAPI_PushNoBaseWithVersions409(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -158,6 +166,7 @@ func TestTreeAPI_PushNoBaseWithVersions409(t *testing.T) {
 }
 
 func TestTreeAPI_PushInvalid400(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	for name, body := range map[string]string{
@@ -180,6 +189,7 @@ func TestTreeAPI_PushInvalid400(t *testing.T) {
 }
 
 func TestTreeAPI_PushTooLarge413(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	big := pushBody("", strings.Repeat("x", 10<<20))
@@ -191,6 +201,7 @@ func TestTreeAPI_PushTooLarge413(t *testing.T) {
 }
 
 func TestTreeAPI_PushWrongContentType415(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, pushBody("", "a"), "Content-Type", "text/plain")
@@ -198,6 +209,7 @@ func TestTreeAPI_PushWrongContentType415(t *testing.T) {
 }
 
 func TestTreeAPI_RoundTrip(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	roots := `{"toolbar":[{"type":"folder","title":"Work","added":"2025-03-01T10:00:00Z","children":[` +
@@ -220,6 +232,7 @@ func TestTreeAPI_RoundTrip(t *testing.T) {
 }
 
 func TestTreeAPI_OwnerScoped(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	adminKey, _ := e.newKey(e.admin, "a")
 	friendKey, _ := e.newKey(e.friend, "f")
@@ -244,6 +257,7 @@ func TestTreeAPI_OwnerScoped(t *testing.T) {
 }
 
 func TestTreeAPI_NeedsKey(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r, _ := e.apiReq("GET", "/api/ext/tree", "", "")
 	want(t, r, 401)

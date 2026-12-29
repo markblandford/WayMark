@@ -18,3 +18,4 @@ e2e/.bin/
 extension/node_modules/
 extension/build/
 extension/dist/
+e2e/.data/

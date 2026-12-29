@@ -25,6 +25,7 @@ func setup(t *testing.T) (*Store, *users.Store, *sql.DB) {
 }
 
 func TestGenerate_Format(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for range 100 {
 		k, err := Generate()
@@ -47,6 +48,7 @@ func TestGenerate_Format(t *testing.T) {
 }
 
 func TestStore_NoPlaintextKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	keys, us, d := setup(t)
 	u, _ := us.Create(ctx, "me@example.com")
@@ -86,6 +88,7 @@ func TestStore_NoPlaintextKey(t *testing.T) {
 }
 
 func TestCreate_NameRequired(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	keys, us, _ := setup(t)
 	u, _ := us.Create(ctx, "me@example.com")
@@ -100,6 +103,7 @@ func TestCreate_NameRequired(t *testing.T) {
 }
 
 func TestStore_LastUsedThrottled(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	keys, us, _ := setup(t)
 	clock := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
@@ -135,6 +139,7 @@ func TestStore_LastUsedThrottled(t *testing.T) {
 }
 
 func TestRevoke_OtherOwnerNoRows(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	keys, us, _ := setup(t)
 	a, _ := us.Create(ctx, "a@example.com")
@@ -153,6 +158,7 @@ func TestRevoke_OtherOwnerNoRows(t *testing.T) {
 }
 
 func TestAuthenticate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	keys, us, _ := setup(t)
 	us.Bootstrap(ctx, "admin@example.com")

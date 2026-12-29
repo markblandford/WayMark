@@ -15,6 +15,7 @@ import (
 )
 
 func TestAPIAuth_DeviceInContext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "w.db"))
 	if err != nil {

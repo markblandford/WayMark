@@ -37,6 +37,7 @@ func manyNodes(n int) string {
 }
 
 func TestValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		body    string
@@ -86,6 +87,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestDecodePush_JavascriptURLUnchanged(t *testing.T) {
+	t.Parallel()
 	p, err := DecodePush(strings.NewReader(body(`[{"type":"bookmark","title":"bm","url":"javascript:alert(1)"}]`)))
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,7 @@ func decodeRoots(t *testing.T, s string) Roots {
 }
 
 func TestCanonical_SameTreeSameHash(t *testing.T) {
+	t.Parallel()
 	a := decodeRoots(t, sample)
 	// Same tree: different whitespace, key order and time zone for the same instant.
 	b := decodeRoots(t, `{"mobile":[{"title":"Empty","type":"folder","children":[]}],"other":[],
@@ -138,6 +141,7 @@ func TestCanonical_SameTreeSameHash(t *testing.T) {
 }
 
 func TestCanonical_RoundTrip(t *testing.T) {
+	t.Parallel()
 	a := decodeRoots(t, sample)
 	canon := a.Canonical()
 	b, err := Decode(canon)
@@ -174,6 +178,7 @@ func TestCanonical_RoundTrip(t *testing.T) {
 }
 
 func TestCounts(t *testing.T) {
+	t.Parallel()
 	bm, f := decodeRoots(t, sample).Counts()
 	if bm != 3 || f != 3 {
 		t.Errorf("bookmarks=%d folders=%d, want 3 and 3", bm, f)
@@ -181,6 +186,7 @@ func TestCounts(t *testing.T) {
 }
 
 func TestNodeJSON_OnlyTypeFields(t *testing.T) {
+	t.Parallel()
 	b, _ := json.Marshal(Node{Type: TypeSeparator})
 	if string(b) != `{"type":"separator"}` {
 		t.Errorf("separator: %s", b)

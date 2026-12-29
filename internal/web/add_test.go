@@ -8,6 +8,7 @@ import (
 )
 
 func TestAddPage_Prefilled(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	page := e.web("GET", "/add?url=https://example.com/%3Cx%3E&title=Ex%22ample", "friend@example.com", nil)
 	want(t, page, 200, `value="https://example.com/&lt;x&gt;"`, `value="Ex&#34;ample"`)
@@ -17,6 +18,7 @@ func TestAddPage_Prefilled(t *testing.T) {
 }
 
 func TestAddPage_Saves(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("POST", "/add", "friend@example.com", url.Values{"url": {"go.dev/blog"}, "title": {"Go blog"}})
 	if r.code != 303 || !strings.HasPrefix(r.loc, "/add?saved=1") {
@@ -35,6 +37,7 @@ func TestAddPage_Saves(t *testing.T) {
 }
 
 func TestAddPage_AlreadyInInbox(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	form := url.Values{"url": {"https://x.example/"}}
 	e.web("POST", "/add", "friend@example.com", form)
@@ -46,6 +49,7 @@ func TestAddPage_AlreadyInInbox(t *testing.T) {
 }
 
 func TestAddPage_AlsoIn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"roots":{"toolbar":[{"type":"folder","title":"Work","children":[`+
@@ -56,6 +60,7 @@ func TestAddPage_AlsoIn(t *testing.T) {
 }
 
 func TestAddPage_MissingURL400(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	want(t, e.web("POST", "/add", "friend@example.com", url.Values{"url": {" "}, "title": {"Kept"}}), 400,
 		"Could not save: a URL is required.", `value="Kept"`)
@@ -65,6 +70,7 @@ func TestAddPage_MissingURL400(t *testing.T) {
 }
 
 func TestAddPage_CrossSiteRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.web("POST", "/add", "friend@example.com", url.Values{"url": {"https://evil.example/"}}, "Sec-Fetch-Site", "cross-site")
 	want(t, r, 403)
@@ -74,6 +80,7 @@ func TestAddPage_CrossSiteRejected(t *testing.T) {
 }
 
 func TestHistoryPage_InboxOrigins(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	phone, _ := e.newKey(e.friend, "Phone")
 	want(t, mustReq(e, phone, inboxBody("https://a.example/", "A")), 201)

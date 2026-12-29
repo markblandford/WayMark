@@ -9,6 +9,7 @@ import (
 )
 
 func TestDecodeSnapshot(t *testing.T) {
+	t.Parallel()
 	roots := `"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}`
 	tests := []struct {
 		name, body, wantErr string
@@ -45,6 +46,7 @@ func (f *fixture) snapshots() int {
 }
 
 func TestSaveSnapshot_StoredNotCurrent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	for i := range 7 {
@@ -65,6 +67,7 @@ func TestSaveSnapshot_StoredNotCurrent(t *testing.T) {
 }
 
 func TestSaveSnapshot_DoesNotAffectVersionCheck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	other := f.newKey(f.userID, "Other browser")
@@ -81,6 +84,7 @@ func TestSaveSnapshot_DoesNotAffectVersionCheck(t *testing.T) {
 }
 
 func TestSaveSnapshot_IdenticalToCurrentSkipped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
@@ -94,6 +98,7 @@ func TestSaveSnapshot_IdenticalToCurrentSkipped(t *testing.T) {
 }
 
 func TestSaveSnapshot_NoVersionsYet(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, saved, err := f.store.SaveSnapshot(context.Background(), f.userID, f.keyID, ReasonFirstSync, Roots{})
 	if err != nil || !saved {
@@ -102,6 +107,7 @@ func TestSaveSnapshot_NoVersionsYet(t *testing.T) {
 }
 
 func TestSnapshots_RecordDeviceAndReason(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	chrome := f.newKey(f.userID, "Laptop Chrome")
@@ -133,6 +139,7 @@ func TestSnapshots_RecordDeviceAndReason(t *testing.T) {
 }
 
 func TestSnapshot_OtherUserNotFound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	id, _, _ := f.store.SaveSnapshot(ctx, f.userID, f.keyID, ReasonFirstSync, treeWith("a"))
@@ -152,6 +159,7 @@ func TestSnapshot_OtherUserNotFound(t *testing.T) {
 }
 
 func TestRestoreSnapshot_CreatesVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	for i := range 8 {
@@ -182,6 +190,7 @@ func TestRestoreSnapshot_CreatesVersion(t *testing.T) {
 }
 
 func TestRestoreSnapshot_IdenticalNoOp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	id, _, _ := f.store.SaveSnapshot(ctx, f.userID, f.keyID, ReasonFirstSync, treeWith("a"))
@@ -193,6 +202,7 @@ func TestRestoreSnapshot_IdenticalNoOp(t *testing.T) {
 }
 
 func TestList_RestoredFromSnapshotNamesDevice(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	chrome := f.newKey(f.userID, "Laptop Chrome")

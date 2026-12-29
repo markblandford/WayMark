@@ -23,7 +23,11 @@ This produces a single `waymark` binary with its templates and database migratio
 go test ./...
 ```
 
-Handler and database tests use a real temporary SQLite file in place of mocks, so no setup is needed.
+Handler and database tests use a real temporary SQLite file in place of mocks, so no setup is needed. Each test gets its own file, which Go removes when the test ends (`t.TempDir()`). Because tests share nothing, most of them run in parallel (`t.Parallel()`), and the fake Cloudflare Access reuses its generated signing keys across tests. Check for accidental shared state with the race detector (it needs a C compiler):
+
+```sh
+CGO_ENABLED=1 go test -race ./...
+```
 
 ## Run locally (dev build)
 
@@ -59,7 +63,10 @@ go test -tags dev ./...
 
 ## End-to-end tests (Playwright)
 
-The key user journeys are tested with Playwright in `/e2e`. Playwright builds a dev build itself, starts it on `127.0.0.1:18090` with a fresh temporary database, and drives Chromium against it. Go must be on your `PATH`.
+The key user journeys are tested with Playwright in `/e2e`. Playwright builds a dev build itself, starts it on `127.0.0.1:18090`, and drives Chromium against it. Go must be on your `PATH`.
+
+- **The test database** lives in `e2e/.data/` (git-ignored). It's emptied when a run starts and removed when it ends, so every run starts fresh and nothing is left behind.
+- **The journeys run one at a time.** They all share the dev build's single test user, so in parallel one test's changes would shift another's versions.
 
 From the repository root:
 

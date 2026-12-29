@@ -23,6 +23,7 @@ const onlyHere = `{"toolbar":[{"type":"folder","title":"Only here","children":[{
 const emptyRoots = `{"toolbar":[],"menu":[],"other":[],"mobile":[]}`
 
 func TestHistoryPage_SnapshotsListed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	firefox, _ := e.newKey(e.friend, "Laptop Firefox")
 	chrome, _ := e.newKey(e.friend, "Laptop Chrome")
@@ -46,6 +47,7 @@ func TestHistoryPage_SnapshotsListed(t *testing.T) {
 }
 
 func TestHistoryPage_NoSnapshotsSection(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -57,6 +59,7 @@ func TestHistoryPage_NoSnapshotsSection(t *testing.T) {
 }
 
 func TestHistoryPage_SnapshotsWithoutVersions(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.saveSnap(key, "first-sync", onlyHere)
@@ -64,6 +67,7 @@ func TestHistoryPage_SnapshotsWithoutVersions(t *testing.T) {
 }
 
 func TestHistoryPage_VersionRestoredFromSnapshot(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	firefox, _ := e.newKey(e.friend, "Laptop Firefox")
 	chrome, _ := e.newKey(e.friend, "Laptop Chrome")
@@ -77,6 +81,7 @@ func TestHistoryPage_VersionRestoredFromSnapshot(t *testing.T) {
 }
 
 func TestSnapshotView_ShowsTree(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "Laptop Chrome")
 	id := e.saveSnap(key, "first-sync", onlyHere)
@@ -86,6 +91,7 @@ func TestSnapshotView_ShowsTree(t *testing.T) {
 }
 
 func TestSnapshotView_Missing404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	adminKey, _ := e.newKey(e.admin, "k")
 	id := e.saveSnap(adminKey, "first-sync", onlyHere)
@@ -98,6 +104,7 @@ func TestSnapshotView_Missing404(t *testing.T) {
 }
 
 func TestSnapshotRestore_CreatesVersion(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	firefox, _ := e.newKey(e.friend, "Laptop Firefox")
 	chrome, _ := e.newKey(e.friend, "Laptop Chrome")
@@ -121,6 +128,7 @@ func TestSnapshotRestore_CreatesVersion(t *testing.T) {
 }
 
 func TestSnapshotRestore_CurrentNoChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	id := e.saveSnap(key, "first-sync", onlyHere)
@@ -136,6 +144,7 @@ func TestSnapshotRestore_CurrentNoChange(t *testing.T) {
 }
 
 func TestSnapshotRestore_OtherUser404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	adminKey, _ := e.newKey(e.admin, "k")
 	e.pushOK(adminKey, "", "a")
@@ -150,6 +159,7 @@ func TestSnapshotRestore_OtherUser404(t *testing.T) {
 }
 
 func TestSnapshotRestore_CrossSiteRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	id := e.saveSnap(key, "first-sync", onlyHere)
@@ -160,6 +170,7 @@ func TestSnapshotRestore_CrossSiteRejected(t *testing.T) {
 }
 
 func TestSnapshotRestore_NoticeIgnoresOtherUsersSnapshotID(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	adminKey, _ := e.newKey(e.admin, "Admin secret device")
 	id := e.saveSnap(adminKey, "conflict", onlyHere)

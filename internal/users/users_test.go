@@ -37,6 +37,7 @@ func mustCreate(t *testing.T, s *Store, email string, admin bool) User {
 }
 
 func TestCreate_EmailUniqueIgnoresCase(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	u := mustCreate(t, s, "me@example.com", false)
 	if u.Email != "me@example.com" || u.IsAdmin || u.Disabled {
@@ -54,6 +55,7 @@ func TestCreate_EmailUniqueIgnoresCase(t *testing.T) {
 }
 
 func TestCreate_StoresLowercase(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	u := mustCreate(t, s, "Friend@Example.COM", false)
 	if u.Email != "friend@example.com" {
@@ -65,6 +67,7 @@ func TestCreate_StoresLowercase(t *testing.T) {
 }
 
 func TestCreate_RejectsInvalidEmail(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	for _, in := range []string{"not-an-email", "", "a@", "Me <me@example.com>", "me@example.com, you@example.com"} {
 		if _, err := s.Create(context.Background(), in); !errors.Is(err, ErrInvalidEmail) {
@@ -78,6 +81,7 @@ func TestCreate_RejectsInvalidEmail(t *testing.T) {
 }
 
 func TestSetAdmin_RefusesLastAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	me := mustCreate(t, s, "me@example.com", true)
@@ -93,6 +97,7 @@ func TestSetAdmin_RefusesLastAdmin(t *testing.T) {
 }
 
 func TestSetAdmin_DisabledOtherAdminDoesNotCount(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	me := mustCreate(t, s, "me@example.com", true)
@@ -106,6 +111,7 @@ func TestSetAdmin_DisabledOtherAdminDoesNotCount(t *testing.T) {
 }
 
 func TestDisable_RefusesLastAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	me := mustCreate(t, s, "me@example.com", true)
@@ -120,6 +126,7 @@ func TestDisable_RefusesLastAdmin(t *testing.T) {
 }
 
 func TestDisable_RevokesKeysKeepsUser(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	mustCreate(t, s, "me@example.com", true)
@@ -156,6 +163,7 @@ func TestDisable_RevokesKeysKeepsUser(t *testing.T) {
 }
 
 func TestBootstrap_CreatesAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	if err := s.Bootstrap(ctx, "Me@Example.com"); err != nil {
@@ -168,6 +176,7 @@ func TestBootstrap_CreatesAdmin(t *testing.T) {
 }
 
 func TestBootstrap_Idempotent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	if err := s.Bootstrap(ctx, "me@example.com"); err != nil {
@@ -184,6 +193,7 @@ func TestBootstrap_Idempotent(t *testing.T) {
 }
 
 func TestBootstrap_NewEmailKeepsOldAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	s.Bootstrap(ctx, "me@example.com")
@@ -199,6 +209,7 @@ func TestBootstrap_NewEmailKeepsOldAdmin(t *testing.T) {
 }
 
 func TestBootstrap_ReenablesDisabledEmail(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	mustCreate(t, s, "admin@example.com", true)
@@ -216,6 +227,7 @@ func TestBootstrap_ReenablesDisabledEmail(t *testing.T) {
 }
 
 func TestBootstrap_NoAdminNoEmailFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newStore(t)
 	if err := s.Bootstrap(ctx, ""); !errors.Is(err, ErrNoAdmin) {
@@ -229,6 +241,7 @@ func TestBootstrap_NoAdminNoEmailFails(t *testing.T) {
 }
 
 func TestBootstrap_InvalidEmail(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	if err := s.Bootstrap(context.Background(), "not-an-email"); !errors.Is(err, ErrInvalidEmail) {
 		t.Fatalf("got %v", err)

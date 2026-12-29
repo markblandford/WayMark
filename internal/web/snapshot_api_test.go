@@ -17,6 +17,7 @@ func (e *env) snapshotCount(userID int64) int {
 }
 
 func TestSnapshotAPI_Created201(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "Laptop Chrome")
 	e.pushOK(key, "", "a")
@@ -32,6 +33,7 @@ func TestSnapshotAPI_Created201(t *testing.T) {
 }
 
 func TestSnapshotAPI_NotNeeded200(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
@@ -43,6 +45,7 @@ func TestSnapshotAPI_NotNeeded200(t *testing.T) {
 }
 
 func TestSnapshotAPI_Invalid400(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	for name, body := range map[string]string{
@@ -61,6 +64,7 @@ func TestSnapshotAPI_Invalid400(t *testing.T) {
 }
 
 func TestSnapshotAPI_TooLarge413(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("POST", "/api/ext/snapshots", key, snapBody("conflict", strings.Repeat("x", 10<<20)))
@@ -71,6 +75,7 @@ func TestSnapshotAPI_TooLarge413(t *testing.T) {
 }
 
 func TestSnapshotAPI_WrongContentType415(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	r, _ := e.apiReq("POST", "/api/ext/snapshots", key, snapBody("conflict", "a"), "Content-Type", "text/plain")
@@ -78,12 +83,14 @@ func TestSnapshotAPI_WrongContentType415(t *testing.T) {
 }
 
 func TestSnapshotAPI_NeedsKey401(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r, _ := e.apiReq("POST", "/api/ext/snapshots", "", snapBody("conflict", "a"))
 	want(t, r, 401)
 }
 
 func TestSnapshotAPI_ThenPushWithOldBaseSucceeds(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	laptop, _ := e.newKey(e.friend, "Laptop")
 	desktop, _ := e.newKey(e.friend, "Desktop")

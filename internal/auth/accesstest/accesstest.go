@@ -50,13 +50,35 @@ func New(t *testing.T) *Server {
 // URL of the key set.
 func (s *Server) CertsURL() string { return s.Server.URL + "/cdn-cgi/access/certs" }
 
+// Generating a 2048-bit RSA key takes tens of milliseconds, so keys are
+// generated once per test binary and shared: a server's n-th key is always
+// pool key n. Each test still has its own server, so they stay independent.
+var pool struct {
+	sync.Mutex
+	keys []*rsa.PrivateKey
+}
+
+func pooledKey(t *testing.T, n int) *rsa.PrivateKey {
+	t.Helper()
+	pool.Lock()
+	defer pool.Unlock()
+	for len(pool.keys) <= n {
+		k, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool.keys = append(pool.keys, k)
+	}
+	return pool.keys[n]
+}
+
 // Rotate adds a new signing key; Sign uses the newest key. Old keys stay published.
 func (s *Server) Rotate() string {
 	s.t.Helper()
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		s.t.Fatal(err)
-	}
+	s.mu.Lock()
+	n := len(s.keys)
+	s.mu.Unlock()
+	k := pooledKey(s.t, n)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	kid := fmt.Sprintf("kid-%d", len(s.keys)+1)

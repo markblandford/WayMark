@@ -35,6 +35,7 @@ func with(claims map[string]any, k string, v any) map[string]any {
 }
 
 func TestVerify(t *testing.T) {
+	t.Parallel()
 	v, srv, _ := newVerifier(t)
 	good := accesstest.Claims("me@example.com")
 	now := time.Now()
@@ -105,6 +106,7 @@ func TestVerify(t *testing.T) {
 }
 
 func TestKeyCache_RotatesOnUnknownKid(t *testing.T) {
+	t.Parallel()
 	v, srv, kc := newVerifier(t)
 	ctx := context.Background()
 	if err := kc.Refresh(ctx); err != nil {
@@ -123,6 +125,7 @@ func TestKeyCache_RotatesOnUnknownKid(t *testing.T) {
 }
 
 func TestKeyCache_RateLimitsRefetch(t *testing.T) {
+	t.Parallel()
 	v, srv, kc := newVerifier(t)
 	ctx := context.Background()
 	if err := kc.Refresh(ctx); err != nil {
@@ -149,6 +152,7 @@ func TestKeyCache_RateLimitsRefetch(t *testing.T) {
 }
 
 func TestKeyCache_NoKeysFailsClosed(t *testing.T) {
+	t.Parallel()
 	v, srv, _ := newVerifier(t)
 	srv.Down.Store(true)
 	_, err := v.Verify(context.Background(), srv.Token("me@example.com"))
@@ -158,6 +162,7 @@ func TestKeyCache_NoKeysFailsClosed(t *testing.T) {
 }
 
 func TestKeyCache_KeepsKeysWhenRefreshFails(t *testing.T) {
+	t.Parallel()
 	v, srv, kc := newVerifier(t)
 	ctx := context.Background()
 	kc.Refresh(ctx)

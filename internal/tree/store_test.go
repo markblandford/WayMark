@@ -77,6 +77,7 @@ func (f *fixture) versions() int {
 }
 
 func TestCurrent_EmptyUser(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	v, r, err := f.store.Current(context.Background(), f.userID)
 	if err != nil || v != 0 {
@@ -88,6 +89,7 @@ func TestCurrent_EmptyUser(t *testing.T) {
 }
 
 func TestPush_FirstPush(t *testing.T) {
+	t.Parallel()
 	for name, base := range map[string]*int64{"no base": nil, "base 0": ptr(0)} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -100,6 +102,7 @@ func TestPush_FirstPush(t *testing.T) {
 }
 
 func TestPush_OnTopOfCurrent(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	v, changed, err := f.push(ptr(1), treeWith("b"))
@@ -113,6 +116,7 @@ func TestPush_OnTopOfCurrent(t *testing.T) {
 }
 
 func TestPush_StaleBase(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	f.mustPush(ptr(1), treeWith("b"))
@@ -131,6 +135,7 @@ func TestPush_StaleBase(t *testing.T) {
 }
 
 func TestPush_NoBaseWithVersions(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	for _, base := range []*int64{nil, ptr(0)} {
@@ -146,6 +151,7 @@ func TestPush_NoBaseWithVersions(t *testing.T) {
 }
 
 func TestPush_IdenticalNoVersion(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	v, changed, err := f.push(ptr(1), treeWith("a"))
@@ -158,6 +164,7 @@ func TestPush_IdenticalNoVersion(t *testing.T) {
 }
 
 func TestPush_RecordsDevice(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	l, err := f.store.List(context.Background(), f.userID)
@@ -170,6 +177,7 @@ func TestPush_RecordsDevice(t *testing.T) {
 }
 
 func TestPush_Simultaneous(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for i := range 7 {
 		f.mustPush(ptr(int64(i)), treeWith(string(rune('a'+i))))
@@ -211,6 +219,7 @@ func TestPush_Simultaneous(t *testing.T) {
 }
 
 func TestList_NewestFirstWithDeviceNames(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	chrome := f.newKey(f.userID, "Laptop Chrome")
 	f.mustPush(nil, treeWith("a"))
@@ -241,6 +250,7 @@ func TestList_NewestFirstWithDeviceNames(t *testing.T) {
 }
 
 func TestList_RevokedDeviceStillNamed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	if err := f.keys.Revoke(context.Background(), f.userID, f.keyID); err != nil {
@@ -253,6 +263,7 @@ func TestList_RevokedDeviceStillNamed(t *testing.T) {
 }
 
 func TestRestore_CreatesNewVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	for i, name := range []string{"one", "two", "three", "four", "wiped"} {
@@ -288,6 +299,7 @@ func TestRestore_CreatesNewVersion(t *testing.T) {
 }
 
 func TestRestore_CurrentIsNoOp(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
 	v, changed, err := f.store.Restore(context.Background(), f.userID, 1)
@@ -300,6 +312,7 @@ func TestRestore_CurrentIsNoOp(t *testing.T) {
 }
 
 func TestRestore_OtherUser404(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t)
 	f.mustPush(nil, treeWith("a"))
