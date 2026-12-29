@@ -1,0 +1,59 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+context: |
+  Self-hosted bookmark manager, replacing xBrowserSync.
+  Stack: Go, standard library first (net/http, html/template, database/sql). SQLite + FTS5 via modernc.org/sqlite.
+  Single static binary with embedded assets, one container.
+  No web framework, no ORM. Justify every new dependency.
+  I'm an experienced developer learning Go: write idiomatic Go, not Java in Go, and explain unfamiliar idioms briefly.
+  No external services. The server can read content (no E2E).
+  Prefer simple, boring solutions and few dependencies.
+  One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.
+  Identity: all requests resolve to one internal user ID.
+  Web pages: validate the Cloudflare Access JWT (signature, issuer, audience, expiry), then match the user by email.
+  Extension API (/api/ext/*): per-device, revocable API keys, stored only as hashes. Bypasses Access, so the app must authenticate every request itself.
+  Local development: fixed test user, never enabled in production.
+  
+  Testing: Go's testing package for logic, httptest plus a real temporary SQLite file for handlers and queries (no DB mocks).
+  Playwright (TypeScript, in /e2e) for key user journeys only.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+rules:
+  specs:
+    - Use GIVEN/WHEN/THEN; describe behaviour, not implementation
+    - Include at least one failure or edge-case scenario
+  design:
+    - Say which test level covers each scenario, and why
+  tasks:
+    - Write the test before or with the code it covers
+    - Every scenario maps to at least one named test
+    - Finish by running all Go and Playwright tests
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
