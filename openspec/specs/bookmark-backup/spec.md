@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Backs up one browser's native bookmarks to WayMark as tree versions, without ever changing the browser's bookmarks, and tells the user when a backup could not be made.
+Sends one browser's native bookmarks to WayMark as tree versions, mapped to the browser-neutral format, and tells the user how syncing stands and when it could not be done. Bringing WayMark's bookmarks into the browser is covered by bookmark-sync.
 
 ## Requirements
 
 ### Requirement: Map browser bookmarks to neutral roots
-The extension SHALL map the browser's bookmark roots onto WayMark's roots as follows. Chromium: bookmarks bar to `toolbar`, other bookmarks to `other`, mobile bookmarks to `mobile`, with `menu` empty. Firefox: bookmarks toolbar to `toolbar`, bookmarks menu to `menu`, other bookmarks to `other`, mobile bookmarks to `mobile`. Folder and bookmark order, titles and URLs SHALL be kept, separators SHALL be kept, and each item's added date SHALL become its added time.
+The extension SHALL map the browser's bookmark roots onto WayMark's roots as follows. Chromium: bookmarks bar to `toolbar`, other bookmarks to `other`, mobile bookmarks to `mobile`, and `menu` from WayMark's stand-in folder only. Firefox: bookmarks toolbar to `toolbar`, bookmarks menu to `menu`, other bookmarks to `other`, mobile bookmarks to `mobile`. Folder and bookmark order, titles and URLs SHALL be kept, separators SHALL be kept, and each item's added date SHALL become its added time.
 
 #### Scenario: Chromium tree
 - **GIVEN** a Chromium browser with a folder "Work" containing a bookmark on the bookmarks bar, and one bookmark in other bookmarks
@@ -24,26 +24,18 @@ The extension SHALL map the browser's bookmark roots onto WayMark's roots as fol
 - **WHEN** the tree is mapped
 - **THEN** that folder is left out and the status warns that it was not backed up
 
-### Requirement: Never change the browser's bookmarks
-The extension SHALL only read the browser's bookmarks. No backup, pause, error or setting change SHALL create, change, move or delete a native bookmark or folder.
-
-#### Scenario: Local bookmarks unchanged after a conflict
-- **GIVEN** the server has a newer version than this browser last backed up
-- **WHEN** a backup runs and is paused
-- **THEN** the browser's bookmarks are exactly as they were before
-
 ### Requirement: When backups run
-The extension SHALL attempt a backup only when bookmarks are created, changed, moved or deleted (waiting until about 30 seconds after the last change) and when the user chooses "Back up now". It SHALL NOT back up on a timer or when the browser starts, and SHALL NOT attempt backups until settings are saved, or while paused.
+The extension SHALL attempt a push only when bookmarks are created, changed, moved or deleted by the user (waiting until about 30 seconds after the last change) and when the user chooses "Sync now". It SHALL NOT push on a timer or when the browser starts, and SHALL NOT attempt pushes until settings are saved, or while a conflict is waiting for the user's choice.
 
 #### Scenario: Several quick edits
 - **GIVEN** settings are saved
 - **WHEN** the user makes five bookmark edits within ten seconds
-- **THEN** one backup is attempted about 30 seconds after the last edit
+- **THEN** one push is attempted about 30 seconds after the last edit
 
 #### Scenario: Browser starts without changes
 - **GIVEN** settings are saved and no bookmarks change
-- **WHEN** the browser starts and stays open for an hour
-- **THEN** no backup is attempted
+- **WHEN** the browser starts and stays open for an hour without gaining focus after start-up
+- **THEN** no push is attempted
 
 #### Scenario: Not configured
 - **GIVEN** no settings are saved
@@ -51,62 +43,57 @@ The extension SHALL attempt a backup only when bookmarks are created, changed, m
 - **THEN** no request is sent to any server
 
 ### Requirement: Push with the last known version
-Each backup SHALL push the mapped tree with the version this install last pushed or confirmed as its base, and SHALL remember the version the server answers with. An install that has never backed up SHALL push without a base.
+Each push SHALL send the mapped tree with the version this install last synced as its base, and SHALL remember the version the server answers with. An install that has never synced SHALL follow first sync (see bookmark-sync) instead of pushing without a base.
 
 #### Scenario: First backup to an empty server
 - **GIVEN** a new install and a server with no versions for this user
-- **WHEN** the first backup runs
+- **WHEN** the first sync runs
 - **THEN** it creates version 1 and the extension remembers version 1
 
 #### Scenario: Later backup
-- **GIVEN** the extension last backed up version 4
-- **WHEN** the user adds a bookmark and a backup runs
+- **GIVEN** the extension last synced version 4
+- **WHEN** the user adds a bookmark and a push runs
 - **THEN** it pushes with base 4 and remembers version 5
 
 #### Scenario: Nothing changed
 - **GIVEN** the browser's tree equals version 5 on the server
-- **WHEN** the user chooses "Back up now"
-- **THEN** the server reports no change and the extension still remembers version 5
-
-### Requirement: Pause on conflict
-When the server answers that the base is stale (409), the extension SHALL stop backing up, show why, and offer "Back up this browser anyway". That action SHALL read the server's current version and push this browser's tree on top of it, then resume. A new install whose first backup meets existing versions SHALL pause the same way.
-
-#### Scenario: Version restored in the web view
-- **GIVEN** the extension last backed up version 5, and the user restored version 3 as version 6 in History
-- **WHEN** the next backup runs
-- **THEN** backup pauses, the toolbar icon shows a paused badge, and the status says bookmarks were changed elsewhere
-
-#### Scenario: Back up anyway
-- **GIVEN** backup is paused and the server's current version is 6
-- **WHEN** the user chooses "Back up this browser anyway"
-- **THEN** the browser's tree is pushed with base 6, becomes version 7, and backups resume
-
-#### Scenario: New install meets existing bookmarks
-- **GIVEN** the server already has versions for this user
-- **WHEN** a new install runs its first backup
-- **THEN** backup pauses and the status says WayMark already has bookmarks for this account
+- **WHEN** the user chooses "Sync now"
+- **THEN** nothing is pushed or applied and the extension still remembers version 5
 
 ### Requirement: Report failures
-The extension SHALL show backup failures without retrying in a tight loop. A rejected key (401) SHALL stop backups until settings are saved again. A refused tree (400 or 413) SHALL show the server's message. A network or server error, including a request with no answer within 15 seconds, SHALL be shown, and the backup SHALL be tried again on the next bookmark change or "Back up now", not automatically.
+The extension SHALL show sync failures without retrying in a tight loop. A rejected key (401) SHALL stop syncing until settings are saved again. A refused tree (400 or 413) SHALL show the server's message. A network or server error, including a request with no answer within 15 seconds, SHALL be shown, and sync SHALL be tried again on the next bookmark change, focus check or "Sync now", not on a timer.
 
 #### Scenario: Key revoked
 - **GIVEN** the device key was revoked on the Devices page
-- **WHEN** a backup runs
-- **THEN** the status says the key was not accepted, the badge shows an error, and no further backups are attempted until settings are saved
+- **WHEN** a sync runs
+- **THEN** the status says the key was not accepted, the badge shows an error, and no further syncs are attempted until settings are saved
 
 #### Scenario: Server down
-- **WHEN** a backup cannot reach the server
-- **THEN** the status shows the error, no retry is scheduled, and the next bookmark change or "Back up now" tries again
+- **WHEN** a sync cannot reach the server
+- **THEN** the status shows the error, no retry is scheduled, and the next bookmark change, focus check or "Sync now" tries again
 
 #### Scenario: Server hangs
 - **GIVEN** the server accepts the connection but does not answer
-- **WHEN** a backup runs
+- **WHEN** a sync runs
 - **THEN** the request is abandoned after 15 seconds, the status shows the server did not respond, and the browser stays responsive throughout
 
 ### Requirement: Backup status
-The extension's popup and options page SHALL show the current state (not configured, backing up, up to date, paused or error), the time of the last successful backup, the version, and the number of bookmarks and folders backed up. The toolbar icon SHALL show a badge only when backup is paused or failing.
+The extension's popup and options page SHALL show the current state (not configured, syncing, up to date, waiting for your choice, or error), the time of the last successful sync, the version, and the number of bookmarks and folders. The toolbar icon SHALL show a badge only when a choice is needed or sync is failing.
 
 #### Scenario: Healthy status
-- **GIVEN** the last backup created version 5 with 120 bookmarks in 8 folders
+- **GIVEN** the last sync was version 5 with 120 bookmarks in 8 folders
 - **WHEN** the user opens the popup
-- **THEN** it shows "Up to date", the backup time, version 5, 120 bookmarks and 8 folders, and the icon has no badge
+- **THEN** it shows "Up to date", the sync time, version 5, 120 bookmarks and 8 folders, and the icon has no badge
+
+### Requirement: Stand-ins map back to the menu root and separators
+When mapping, a bookmark whose URL is `about:blank#waymark-separator` SHALL become a separator in either browser. In Chromium, WayMark's "Bookmarks Menu" stand-in folder (the one it created, or else the last folder in other bookmarks with that exact title) SHALL become the `menu` root and SHALL NOT appear in `other`.
+
+#### Scenario: Chromium stand-ins map back
+- **GIVEN** a Chromium browser whose other bookmarks end with WayMark's "Bookmarks Menu" folder, holding a bookmark and a separator stand-in
+- **WHEN** the tree is mapped
+- **THEN** `menu` holds the bookmark and a separator, and `other` does not contain the "Bookmarks Menu" folder
+
+#### Scenario: A user folder with the same title elsewhere
+- **GIVEN** a Chromium browser with a user folder titled "Bookmarks Menu" that is not the last folder in other bookmarks and was not created by WayMark
+- **WHEN** the tree is mapped
+- **THEN** it stays an ordinary folder in `other`

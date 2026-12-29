@@ -4,6 +4,7 @@ schema: spec-driven
 # Architecture decisions below were agreed during exploration (2026-12-29).
 # Once they are captured in specs/, trim them here to the cross-cutting constraints.
 # Identity was trimmed after add-identity-foundation was archived; Sync model after add-tree-sync.
+# The extension's pull and apply rules are built (specs/bookmark-sync) and kept here as cross-cutting constraints.
 context: |
   Self-hosted bookmark manager, replacing xBrowserSync. No dependency on xBrowserSync (no importer).
   Stack: Go, standard library first (net/http, html/template, database/sql). SQLite + FTS5 via modernc.org/sqlite.
@@ -19,13 +20,13 @@ context: |
   - Browser extension in /extension: TypeScript, Manifest V3, Chromium and Firefox from one codebase.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
 
-  Sync model (details in specs/tree-sync, tree-history, tree-snapshots):
+  Sync model (details in specs/tree-sync, tree-history, tree-snapshots, bookmark-backup, bookmark-sync):
   - Last writer wins. Every changed sync is a new whole-tree version; all are kept; history + restore is the
     safety net. No merging or diffing on the server.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
   - Snapshots are browser-neutral (toolbar, menu, other, mobile); browser-specific mapping lives in the extension.
-  - When the extension pulls (built in the full-sync change):
+  - When the extension pulls:
     - Check for a newer version when a browser window gains focus (at most once per 5 minutes),
       before each push, and on "Sync now". Never on a timer or at startup by itself.
       Checks use If-None-Match, so an unchanged tree costs a 304 with no body.
