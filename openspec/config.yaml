@@ -3,7 +3,7 @@ schema: spec-driven
 # Project context: constraints an agent cannot infer by reading the code.
 # Architecture decisions below were agreed during exploration (2026-12-29).
 # Once they are captured in specs/, trim them here to the cross-cutting constraints.
-# Identity was trimmed after add-identity-foundation was archived.
+# Identity was trimmed after add-identity-foundation was archived; Sync model after add-tree-sync.
 context: |
   Self-hosted bookmark manager, replacing xBrowserSync. No dependency on xBrowserSync (no importer).
   Stack: Go, standard library first (net/http, html/template, database/sql). SQLite + FTS5 via modernc.org/sqlite.
@@ -19,14 +19,16 @@ context: |
   - Browser extension in /extension: TypeScript, Manifest V3, Chromium and Firefox from one codebase.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
 
-  Sync model:
-  - The browser's native bookmark tree is synced. Last writer wins.
-  - Each sync stores a whole-tree snapshot as a new version. All versions are kept; revert = restore an old version.
-  - Uploads carry their base version; a stale base is rejected and the client must pull first.
-  - Snapshots use browser-neutral root folders so Chromium and Firefox trees map onto each other.
-  - First sync of a device: always store its local tree as a non-current snapshot. If the server is empty, upload it.
-    Otherwise ask once: "Use WayMark's bookmarks" (default, replaces local) or "Use this browser's bookmarks".
-  - The server writes to the tree only by adding to a fixed "WayMark Inbox" folder (mobile and web-view saves).
+  Sync model (details in specs/tree-sync, tree-history):
+  - Last writer wins. Every changed sync is a new whole-tree version; all are kept; history + restore is the
+    safety net. No merging or diffing on the server.
+  - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
+    version and writes the next one in a single transaction, so writes cannot race.
+  - Snapshots are browser-neutral (toolbar, menu, other, mobile); browser-specific mapping lives in the extension.
+  - Not built yet:
+    - First sync of a device: always store its local tree as a non-current snapshot. If the server is empty, upload it.
+      Otherwise ask once: "Use WayMark's bookmarks" (default, replaces local) or "Use this browser's bookmarks".
+    - The server writes to the tree only by adding to a fixed "WayMark Inbox" folder (mobile and web-view saves).
 
   Pages, labels, search:
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
