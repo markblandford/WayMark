@@ -82,3 +82,5 @@ rules:
     - Every scenario maps to at least one named test
     - Finish by running all Go, extension (node:test) and Playwright tests
     - When the extension changes, include running the Firefox manual checklist
+    - If the change affects setup, configuration, commands or user-visible behaviour, include a task naming each doc to update; otherwise state "No doc changes needed"
+    - Run any commands added to the docs to check they work
