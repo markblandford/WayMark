@@ -1,0 +1,44 @@
+{{template "head" .}}
+<h1>Users</h1>
+
+{{with .Data.Added}}
+<div class="notice" role="status">
+  <p>Added {{.}}. Remember to also allow this email in the Cloudflare Access policy, or they will not be able to sign in.</p>
+</div>
+{{end}}
+
+{{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+
+<h2>Add a user</h2>
+<form method="post" action="/admin/users">
+  <label>Email <input type="email" name="email" value="{{.Data.Email}}" required></label>
+  <button type="submit">Add user</button>
+</form>
+
+<h2>All users</h2>
+<table>
+  <thead><tr><th>Email</th><th>Admin</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Users}}
+    <tr>
+      <td>{{.Email}}</td>
+      <td>{{if .IsAdmin}}yes{{else}}no{{end}}</td>
+      <td>{{if .Disabled}}disabled{{else}}enabled{{end}}</td>
+      <td>
+        {{if .Disabled}}
+          <form class="inline" method="post" action="/admin/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
+        {{else}}
+          <form class="inline" method="post" action="/admin/users/{{.ID}}/disable"><button type="submit">Disable</button></form>
+          {{if .IsAdmin}}
+            <form class="inline" method="post" action="/admin/users/{{.ID}}/remove-admin"><button type="submit">Remove admin</button></form>
+          {{else}}
+            <form class="inline" method="post" action="/admin/users/{{.ID}}/grant-admin"><button type="submit">Make admin</button></form>
+          {{end}}
+        {{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+<p>Disabling a user revokes all of their device keys and keeps their data. Re-enabling does not restore revoked keys.</p>
+{{template "foot" .}}

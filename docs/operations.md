@@ -1,0 +1,84 @@
+# Operations
+
+## Managing users
+
+WayMark users are matched to Cloudflare Access sign-ins by email. Nobody gets an account automatically: someone signing in through Access with an unknown email sees "No WayMark account exists" (403).
+
+### The first admin
+
+Set `WAYMARK_ADMIN_EMAIL` (see [deploy.md](deploy.md)). At every start, WayMark makes sure that user exists, is enabled and is an admin. This is safe to leave set:
+
+- Restarting with the same value changes nothing.
+- Changing it to another email adds a second admin. It never removes admin rights from anyone.
+- If it is unset and there is no enabled admin, WayMark refuses to start.
+
+### Adding a user
+
+1. Sign in as an admin and open **Users**.
+2. Enter the person's email and select **Add user**. They start as an enabled, non-admin user.
+3. **Also allow the email in the Cloudflare Access policy.** WayMark reminds you after each add, because it cannot change Access for you. Without both steps, the person can't sign in.
+
+### Disabling, re-enabling and admin rights
+
+On **Users**, each row has buttons for these actions:
+
+- **Disable:** the user can no longer sign in, and **all of their device keys are revoked**. Their data is kept. Nothing is deleted.
+- **Enable:** the user can sign in again. Keys revoked when they were disabled **stay revoked**, so they need to create new ones.
+- **Make admin** / **Remove admin:** grant or remove access to the Users page. Only enabled users can be made admins.
+
+### The last-admin rule
+
+WayMark always keeps at least one enabled admin. Removing admin rights from, or disabling, the only enabled admin is refused with "At least one enabled admin is required." Make someone else an admin first.
+
+## Recovery CLI
+
+The `waymark user` subcommands work directly on the database file. They don't need the server to be running and they don't use Cloudflare Access, so they still work when you're locked out of the web view. The server can stay running while you use them.
+
+They read the database path from `WAYMARK_DB` (default `/data/waymark.db`). In these examples, `WAYMARK_DB` points at a local file:
+
+```sh
+export WAYMARK_DB=./waymark.db
+```
+
+| Command | What it does |
+|---|---|
+| `waymark user list` | List every user with their admin flag and status |
+| `waymark user add <email>` | Add an enabled, non-admin user |
+| `waymark user enable <email>` | Re-enable a disabled user (their old device keys stay revoked) |
+| `waymark user grant-admin <email>` | Make an enabled user an admin |
+
+Emails are matched ignoring case. The CLI applies the same rules as the admin page: emails must be valid and unique, and invalid input exits with a non-zero status and an error message.
+
+```sh
+waymark user add friend@example.com
+# added friend@example.com
+# remember to also allow this email in the Cloudflare Access policy
+
+waymark user list
+# EMAIL               ADMIN  STATUS
+# friend@example.com  no     enabled
+```
+
+### In the container
+
+Run the same commands inside the running container with `docker exec`. The container is named `waymark` in [deploy.md](deploy.md), and `WAYMARK_DB` is already set there:
+
+```sh
+docker exec waymark waymark user list
+```
+
+### Locked out: walkthrough
+
+If you can no longer sign in as an admin (for example, your email changed):
+
+1. Add your new email and make it an admin:
+
+   ```sh
+   docker exec waymark waymark user add new@example.com
+   docker exec waymark waymark user grant-admin new@example.com
+   ```
+
+2. Make sure `new@example.com` is allowed by the Cloudflare Access policy.
+3. Sign in to WayMark with the new email. On the admin page you can now disable the old account if you no longer need it.
+
+If an admin account was disabled, `waymark user enable <email>` re-enables it.

@@ -1,0 +1,11 @@
+{
+  "name": "waymark-e2e",
+  "private": true,
+  "description": "Playwright end-to-end tests for WayMark's key user journeys",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

@@ -1,0 +1,8 @@
+{{template "head" .}}
+<h1>WayMark</h1>
+<p>Signed in as {{.User.Email}}.</p>
+<ul>
+  <li><a href="/devices">Devices</a>: connect a browser extension with a device key.</li>
+  {{if .User.IsAdmin}}<li><a href="/admin/users">Users</a>: manage who can use WayMark.</li>{{end}}
+</ul>
+{{template "foot" .}}

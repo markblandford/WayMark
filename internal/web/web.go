@@ -1,0 +1,155 @@
+// Package web serves WayMark's HTML pages and the extension API.
+package web
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/markblandford/waymark/internal/apikeys"
+	"github.com/markblandford/waymark/internal/auth"
+	"github.com/markblandford/waymark/internal/users"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+// Deps are what the web layer needs. Passing dependencies explicitly in a
+// struct (rather than using package-level globals) keeps handlers testable.
+type Deps struct {
+	Users   *users.Store
+	Keys    *apikeys.Store
+	WebAuth auth.Authenticator
+	Logger  *slog.Logger
+}
+
+type server struct {
+	Deps
+	tmpl *template.Template
+}
+
+// New returns the root handler.
+//
+//	/api/ext/*  device API key only (Cloudflare Access bypasses this path)
+//	everything else: cross-origin protection, then web authentication
+//	/admin/*    additionally admin-only
+func New(d Deps) (http.Handler, error) {
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+	tmpl, err := template.New("").Funcs(template.FuncMap{
+		"when": formatTime,
+	}).ParseFS(templateFS, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	s := &server{Deps: d, tmpl: tmpl}
+
+	// Method and wildcard patterns ("POST /devices/{id}/revoke") are built
+	// into http.ServeMux since Go 1.22; no router library is needed.
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /{$}", s.home) // {$} matches "/" exactly
+	pages.HandleFunc("GET /devices", s.devices)
+	pages.HandleFunc("POST /devices", s.createDevice)
+	pages.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
+
+	admin := auth.RequireAdmin(s.pageError)
+	pages.Handle("GET /admin/users", admin(http.HandlerFunc(s.adminUsers)))
+	pages.Handle("POST /admin/users", admin(http.HandlerFunc(s.adminAddUser)))
+	pages.Handle("POST /admin/users/{id}/{action}", admin(http.HandlerFunc(s.adminUserAction)))
+
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/ext/me", s.apiMe)
+
+	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the
+	// browser marks as cross-site (Sec-Fetch-Site / Origin), which stops other
+	// sites from submitting forms with the user's Access session.
+	cop := http.NewCrossOriginProtection()
+
+	root := http.NewServeMux()
+	root.Handle("/api/ext/", auth.APIAuth(d.Keys, apiError, d.Logger)(api))
+	root.Handle("/", cop.Handler(auth.WebAuth(d.WebAuth, d.Users, s.pageError, d.Logger)(pages)))
+	return securityHeaders(root), nil
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		h.Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// page is the data every template receives.
+type page struct {
+	Title string
+	User  users.User
+	Data  any
+}
+
+// render executes a template into a buffer first, so a template error becomes
+// a clean 500 rather than a half-written page.
+func (s *server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
+	u, _ := auth.UserFrom(r.Context())
+	var buf bytes.Buffer
+	if err := s.tmpl.ExecuteTemplate(&buf, name, page{Title: title, User: u, Data: data}); err != nil {
+		s.Logger.Error("render template", "template", name, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	buf.WriteTo(w)
+}
+
+// pageError renders the HTML error page. It satisfies auth.ErrorFunc.
+func (s *server) pageError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	s.render(w, r, status, "error.html", http.StatusText(status), msg)
+}
+
+// apiError writes a JSON error. It satisfies auth.ErrorFunc.
+func apiError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func (s *server) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	s.Logger.Error("request failed", "path", r.URL.Path, "err", err)
+	s.pageError(w, r, http.StatusInternalServerError, "Something went wrong.")
+}
+
+// currentUser returns the authenticated user. The middleware guarantees one.
+func currentUser(r *http.Request) users.User {
+	u, _ := auth.UserFrom(r.Context())
+	return u
+}
+
+func pathID(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return t.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+func (s *server) home(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "home.html", "WayMark", nil)
+}

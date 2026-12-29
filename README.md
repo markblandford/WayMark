@@ -15,3 +15,10 @@ Behind the scenes, WayMark adds what native bookmarks lack:
 It runs on your own server, so your bookmarks stay under your control.
 
 WayMark is written in Go and built using spec-driven development with [OpenSpec](https://github.com/Fission-AI/openspec).
+
+## Documentation
+
+* [Development](docs/development.md): building, running a dev build, and running the tests
+* [Deployment](docs/deploy.md): configuration, Cloudflare Access setup, and running the container
+* [Operations](docs/operations.md): managing users and the recovery CLI
+* [Device keys](docs/devices.md): connecting the browser extension and other clients

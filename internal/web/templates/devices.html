@@ -1,0 +1,43 @@
+{{template "head" .}}
+<h1>Devices</h1>
+<p>Each browser extension install (or other client, such as an iOS Shortcut) uses its own key. Revoking a key stops only that device.</p>
+
+{{with .Data.NewKey}}
+<div class="notice" id="new-key-panel">
+  <p><strong>Copy this key now.</strong> It is shown only once and cannot be retrieved later.</p>
+  <code class="key" id="new-key">{{.}}</code>
+</div>
+{{end}}
+
+{{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+
+<h2>Add a device</h2>
+<form method="post" action="/devices">
+  <label>Name <input name="name" value="{{.Data.Name}}" placeholder="Laptop Firefox" maxlength="100" required></label>
+  <button type="submit">Create key</button>
+</form>
+
+<h2>Active keys</h2>
+{{if .Data.Keys}}
+<table>
+  <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Keys}}
+    <tr>
+      <td>{{.Name}}</td>
+      <td><code>{{.Prefix}}…</code></td>
+      <td>{{when .CreatedAt}}</td>
+      <td>{{when .LastUsedAt}}</td>
+      <td>
+        <form class="inline" method="post" action="/devices/{{.ID}}/revoke">
+          <button type="submit" aria-label="Revoke {{.Name}}">Revoke</button>
+        </form>
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No active keys.</p>
+{{end}}
+{{template "foot" .}}
