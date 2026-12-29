@@ -1,39 +1,75 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# Project context: constraints an agent cannot infer by reading the code.
+# Architecture decisions below were agreed during exploration (2026-12-29).
+# Once they are captured in specs/, trim them here to the cross-cutting constraints.
 context: |
-  Self-hosted bookmark manager, replacing xBrowserSync.
+  Self-hosted bookmark manager, replacing xBrowserSync. No dependency on xBrowserSync (no importer).
   Stack: Go, standard library first (net/http, html/template, database/sql). SQLite + FTS5 via modernc.org/sqlite.
   Single static binary with embedded assets, one container.
-  No web framework, no ORM. Justify every new dependency.
+  No web framework, no ORM. Justify every new dependency (golang.org/x/net/publicsuffix is accepted).
   I'm an experienced developer learning Go: write idiomatic Go, not Java in Go, and explain unfamiliar idioms briefly.
-  No external services. The server can read content (no E2E).
+  No third-party services. The server may only call out to fetch Cloudflare Access signing keys and bookmarked pages.
+  The server can read content (no E2E).
   Prefer simple, boring solutions and few dependencies.
-  One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.
-  Identity: all requests resolve to one internal user ID.
-  Web pages: validate the Cloudflare Access JWT (signature, issuer, audience, expiry), then match the user by email.
-  Extension API (/api/ext/*): per-device, revocable API keys, stored only as hashes. Bypasses Access, so the app must authenticate every request itself.
-  Local development: fixed test user, never enabled in production.
-  
-  Testing: Go's testing package for logic, httptest plus a real temporary SQLite file for handlers and queries (no DB mocks).
-  Playwright (TypeScript, in /e2e) for key user journeys only.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Components:
+  - Go server: web view, admin page, extension API.
+  - Browser extension in /extension: TypeScript, Manifest V3, Chromium and Firefox from one codebase.
+  - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
+
+  Sync model:
+  - The browser's native bookmark tree is synced. Last writer wins.
+  - Each sync stores a whole-tree snapshot as a new version. All versions are kept; revert = restore an old version.
+  - Uploads carry their base version; a stale base is rejected and the client must pull first.
+  - Snapshots use browser-neutral root folders so Chromium and Firefox trees map onto each other.
+  - First sync of a device: always store its local tree as a non-current snapshot. If the server is empty, upload it.
+    Otherwise ask once: "Use WayMark's bookmarks" (default, replaces local) or "Use this browser's bookmarks".
+  - The server writes to the tree only by adding to a fixed "WayMark Inbox" folder (mobile and web-view saves).
+
+  Pages, labels, search:
+  - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
+    separate from the tree and not versioned. Reverting the tree never changes them.
+  - URL normalisation is conservative: lowercase scheme/host, drop default port, empty path -> "/",
+    strip known tracking params. Keep fragments, http vs https and everything else. Store the rule version with each key.
+  - Store exact host and registrable domain (Public Suffix List); list by registrable domain.
+  - Labels are derived, read-only, from the folder paths a URL appears in (stored as segment lists, roots hidden).
+    Label filters include sub-folders; browsing the tree shows a folder's direct contents. Free tags are flat.
+
+  Content and screenshots:
+  - The extension captures title, text, favicon and screenshot; its capture wins over the server's.
+  - Screenshots are captured automatically once (on save or first visit without one), then only via a manual
+    "Update page" action in the popup, overwriting the old one. The popup also edits notes and tags.
+  - The server fetches title, text and favicon (never screenshots) for pages with no content.
+    Every server fetch is SSRF-guarded: block private/loopback/link-local addresses after DNS resolution
+    and on each redirect; limit size, time and redirects.
+  - Screenshots are stored as BLOBs in SQLite.
+
+  Identity and access:
+  - One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.
+  - All requests resolve to one internal user ID.
+  - Web pages: validate the Cloudflare Access JWT (signature, issuer, audience, expiry), then match the user by email.
+    Cache Access signing keys, refetch on unknown key ID, take the algorithm from the key set, fail closed.
+    Unknown email -> 403; never auto-create users.
+  - Users: WAYMARK_ADMIN_EMAIL ensures that user exists and is admin at startup (idempotent, never demotes).
+    Admins manage users in the web view. The last admin can't be removed or demoted.
+    Removing a user disables them and revokes their keys; deleting data is a separate explicit action.
+    The CLI is for recovery only.
+  - Extension API (/api/ext/*): bypasses Access, so the app authenticates every request itself.
+    One key per install, created in the web view and shown once (copy/paste). 32+ random bytes, "wm_" prefix,
+    stored only as SHA-256, with name, created and last-used times, revocable.
+  - Local development: fixed test user, compiled only with the "dev" build tag. A dev build refuses to start
+    if it looks like production (non-loopback listener or Access configured).
+
+  Operations:
+  - Backups: scheduled VACUUM INTO snapshots to a mounted volume, keeping the last N, plus a download on the admin page.
+    Document paths, schedule, retention and restore for operators.
+
+  Testing:
+  - Go's testing package for logic; httptest plus a real temporary SQLite file for handlers and queries (no DB mocks).
+  - Extension logic in plain TypeScript behind a thin browser-API adapter, tested with node:test.
+  - Playwright (TypeScript, in /e2e) for key user journeys only, including Chromium extension journeys.
+  - Firefox extension journeys: manual checklist run with web-ext.
 
 rules:
   specs:
@@ -44,16 +80,5 @@ rules:
   tasks:
     - Write the test before or with the code it covers
     - Every scenario maps to at least one named test
-    - Finish by running all Go and Playwright tests
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+    - Finish by running all Go, extension (node:test) and Playwright tests
+    - When the extension changes, include running the Firefox manual checklist
