@@ -46,7 +46,7 @@ context: |
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
     API saves; details in specs/tree-inbox). Every other tree change comes from a device or a restore.
 
-  Pages, labels, search (details in specs/pages; labels, search and capture not built yet):
+  Pages, labels, search (details in specs/pages, specs/labels; search and capture not built yet):
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
     separate from the tree and not versioned. Reverting the tree never changes them.
   - Pages follow the current tree in the same transaction as every version write. A page without
