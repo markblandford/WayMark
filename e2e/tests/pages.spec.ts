@@ -23,6 +23,7 @@ test('add a note and tags to a page', async ({ page, request }) => {
 
   // Notes (plain text, links clickable) and tags.
   await page.getByLabel('Notes').fill('**Worth reading** https://go.dev/doc\nsecond line');
+  await page.getByText('Tags (optional)').click(); // tags are secondary: folded away until used
   await page.getByLabel('Tags').fill(` E2E-${stamp}, reading ,READING`);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved.');

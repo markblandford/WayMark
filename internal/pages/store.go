@@ -32,6 +32,7 @@ type Page struct {
 	Bookmarked bool
 	Notes      string
 	Tags       []string
+	Labels     [][]string // folder names of each label, in tree order, without duplicates
 	Locations  []string
 	UpdatedAt  time.Time
 }
@@ -44,9 +45,11 @@ type Store struct {
 
 func NewStore(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
-// Filter narrows List.
+// Filter narrows List. Active filters combine: a page must match them all.
 type Filter struct {
-	Tag           string // matched ignoring case; "" for any
+	Label         []string // folder names; matches the label and every label below it
+	Tag           string   // matched ignoring case; "" for any
+	Domain        string   // registrable domain
 	NotBookmarked bool
 }
 
@@ -57,6 +60,18 @@ func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error
 	args := []any{userID}
 	if f.NotBookmarked {
 		q += ` AND p.bookmarked = 0`
+	}
+	if len(f.Label) > 0 {
+		// The label itself, or any label below it: the key followed by the
+		// separator. substr avoids LIKE and its wildcard escaping.
+		q += ` AND EXISTS (SELECT 1 FROM page_locations l WHERE l.page_id = p.id
+		                   AND (l.label_key = ? OR substr(l.label_key, 1, length(?) + 1) = ? || char(31)))`
+		k := LabelKey(f.Label)
+		args = append(args, k, k, k)
+	}
+	if f.Domain != "" {
+		q += ` AND p.domain = ?`
+		args = append(args, f.Domain)
 	}
 	if f.Tag != "" {
 		q += ` AND EXISTS (SELECT 1 FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
@@ -91,7 +106,44 @@ func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error
 			out[i].Tags = ts
 		}
 	}
+	labels, err := s.labelsByPage(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for id, ls := range labels {
+		if i, ok := index[id]; ok {
+			out[i].Labels = ls
+		}
+	}
 	return out, nil
+}
+
+// labelsByPage returns each page's distinct labels in tree order.
+func (s *Store) labelsByPage(ctx context.Context, userID int64) (map[int64][][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT l.page_id, l.label_key FROM page_locations l JOIN pages p ON p.id = l.page_id
+		WHERE p.user_id = ? AND l.label_key <> '' ORDER BY l.page_id, l.position`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][][]string{}
+	seen := map[int64]map[string]bool{}
+	for rows.Next() {
+		var id int64
+		var k string
+		if err := rows.Scan(&id, &k); err != nil {
+			return nil, err
+		}
+		if seen[id] == nil {
+			seen[id] = map[string]bool{}
+		}
+		if !seen[id][k] {
+			seen[id][k] = true
+			out[id] = append(out[id], strings.Split(k, LabelSeparator))
+		}
+	}
+	return out, rows.Err()
 }
 
 func scanPage(sc interface{ Scan(...any) error }) (Page, error) {
@@ -152,6 +204,11 @@ func (s *Store) Get(ctx context.Context, userID, id int64) (Page, error) {
 		return Page{}, err
 	}
 	p.Tags = tags[id]
+	labels, err := s.labelsByPage(ctx, userID)
+	if err != nil {
+		return Page{}, err
+	}
+	p.Labels = labels[id]
 	return p, rows.Err()
 }
 

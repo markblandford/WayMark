@@ -4,6 +4,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,30 +32,120 @@ func linkify(s string) template.HTML {
 	return template.HTML(b.String())
 }
 
+type chip struct{ Text, Href string }
+
+// navLink is a sidebar entry whose link keeps the other active filters.
+type navLink struct {
+	Name     string
+	Count    int
+	Href     string
+	Active   bool
+	Children []navLink
+}
+
 type pagesData struct {
-	Pages         []pages.Page
-	Tags          []string
-	Tag           string
-	NotBookmarked bool
-	Deleted       bool
+	Pages   []pages.Page
+	Labels  []navLink
+	Tags    []navLink
+	Filter  pages.Filter
+	Chips   []chip
+	Deleted bool
+}
+
+// filterFromQuery reads the combined filter: label (repeated, one folder name
+// each), tag, domain and bookmarked=no.
+func filterFromQuery(q url.Values) pages.Filter {
+	var label []string
+	for _, seg := range q["label"] {
+		if seg != "" {
+			label = append(label, seg)
+		}
+	}
+	return pages.Filter{
+		Label:         label,
+		Tag:           strings.TrimSpace(q.Get("tag")),
+		Domain:        strings.TrimSpace(q.Get("domain")),
+		NotBookmarked: q.Get("bookmarked") == "no",
+	}
+}
+
+// pagesHref is the Pages list URL for the current query with key replaced
+// by values (none: removed). Other filters are kept, so they combine.
+func pagesHref(cur url.Values, key string, values ...string) string {
+	q := url.Values{}
+	for k, v := range cur {
+		if k != key && k != "deleted" {
+			q[k] = v
+		}
+	}
+	for _, v := range values {
+		q.Add(key, v)
+	}
+	if len(q) == 0 {
+		return "/pages"
+	}
+	return "/pages?" + q.Encode()
+}
+
+func labelLinks(ns []*pages.LabelNode, cur url.Values, active []string) []navLink {
+	out := make([]navLink, 0, len(ns))
+	for _, n := range ns {
+		out = append(out, navLink{
+			Name:     n.Name,
+			Count:    n.Count,
+			Href:     pagesHref(cur, "label", n.Segments...),
+			Active:   strings.Join(n.Segments, "\x1f") == strings.Join(active, "\x1f"),
+			Children: labelLinks(n.Children, cur, active),
+		})
+	}
+	return out
+}
+
+// labelHref links to the Pages list filtered by a label.
+func labelHref(segments []string) string {
+	return "/pages?" + url.Values{"label": segments}.Encode()
 }
 
 func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := pages.Filter{Tag: strings.TrimSpace(q.Get("tag")), NotBookmarked: q.Get("bookmarked") == "no"}
+	f := filterFromQuery(q)
 	userID := currentUser(r).ID
-	list, err := s.Pages.List(r.Context(), userID, f)
+	ctx := r.Context()
+	list, err := s.Pages.List(ctx, userID, f)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	tags, err := s.Pages.Tags(r.Context(), userID)
+	labels, err := s.Pages.LabelTree(ctx, userID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	tags, err := s.Pages.Tags(ctx, userID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	var chips []chip
+	if len(f.Label) > 0 {
+		chips = append(chips, chip{"Label: " + strings.Join(f.Label, pages.PathSeparator), pagesHref(q, "label")})
+	}
+	if f.Tag != "" {
+		chips = append(chips, chip{"Tag: " + f.Tag, pagesHref(q, "tag")})
+	}
+	if f.Domain != "" {
+		chips = append(chips, chip{"Domain: " + f.Domain, pagesHref(q, "domain")})
+	}
+	if f.NotBookmarked {
+		chips = append(chips, chip{"Not bookmarked", pagesHref(q, "bookmarked")})
+	}
+	var tagLinks []navLink
+	for _, t := range tags {
+		tagLinks = append(tagLinks, navLink{Name: t, Href: pagesHref(q, "tag", t), Active: strings.EqualFold(t, f.Tag)})
 	}
 	s.render(w, r, http.StatusOK, "pages.html", "Pages", pagesData{
-		Pages: list, Tags: tags, Tag: f.Tag, NotBookmarked: f.NotBookmarked, Deleted: q.Get("deleted") == "1",
+		Pages: list, Labels: labelLinks(labels, q, f.Label), Tags: tagLinks, Filter: f, Chips: chips,
+		Deleted: q.Get("deleted") == "1",
 	})
 }
 

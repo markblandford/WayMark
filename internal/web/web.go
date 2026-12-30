@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/markblandford/waymark/internal/apikeys"
@@ -47,9 +48,11 @@ func New(d Deps) (http.Handler, error) {
 		d.Logger = slog.Default()
 	}
 	tmpl, err := template.New("").Funcs(template.FuncMap{
-		"when":    formatTime,
-		"webURL":  isWebURL,
-		"linkify": linkify,
+		"when":      formatTime,
+		"webURL":    isWebURL,
+		"linkify":   linkify,
+		"labelHref": labelHref,
+		"labelPath": func(segs []string) string { return strings.Join(segs, pages.PathSeparator) },
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -64,6 +67,9 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("POST /devices", s.createDevice)
 	site.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
 	site.HandleFunc("GET /pages", s.pagesList)
+	site.HandleFunc("GET /domains", s.domains)
+	site.HandleFunc("GET /browse", s.browse)
+	site.HandleFunc("GET /browse/{path...}", s.browse)
 	site.HandleFunc("GET /pages/{id}", s.pageView)
 	site.HandleFunc("POST /pages/{id}", s.pageSave)
 	site.HandleFunc("GET /add", s.addPage)

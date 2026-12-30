@@ -82,7 +82,7 @@ func TestPagesList_FilterByTag(t *testing.T) {
 	if len(rows) != 1 || !strings.Contains(rows[0], "Apple") || !strings.Contains(rows[0], "Fruit, red") {
 		t.Fatalf("rows: %v", rows)
 	}
-	want(t, page, 200, `href="/pages?tag=Fruit"`, "Showing pages tagged <strong>fruit</strong>")
+	want(t, page, 200, `href="/pages?tag=Fruit"`, `aria-label="Remove filter Tag: fruit"`)
 }
 
 func TestPagesList_FilterNotBookmarked(t *testing.T) {
@@ -103,7 +103,7 @@ func TestPageView_ShowsLocationsAndDomains(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	want(t, e.web("GET", "/pages/"+e.pageID("https://pkg.go.dev/"), "friend@example.com", nil), 200,
-		"<h1>Go</h1>", `<a href="https://pkg.go.dev/"`, "Domain: go.dev (host pkg.go.dev)",
+		"<h1>Go</h1>", `<a href="https://pkg.go.dev/"`, `Domain: <a href="/pages?domain=go.dev">go.dev</a> (host pkg.go.dev)`, "Labels: ",
 		"Bookmarked in: Toolbar › Work; Other bookmarks")
 }
 

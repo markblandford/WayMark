@@ -29,12 +29,14 @@ func (r Roots) Bookmarks() []pages.Bookmark {
 	return out
 }
 
-// BackfillPages builds pages for users who have tree versions but no pages
-// yet (data from before pages existed). It is safe to run at every start.
+// BackfillPages rebuilds pages for users whose pages were built by an older
+// sync format, or not at all (data from before pages or labels existed). It
+// is safe to run at every start.
 func (s *Store) BackfillPages(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT user_id FROM tree_versions
-		WHERE user_id NOT IN (SELECT user_id FROM pages)`)
+		SELECT DISTINCT v.user_id FROM tree_versions v
+		LEFT JOIN page_sync ps ON ps.user_id = v.user_id
+		WHERE ps.format IS NULL OR ps.format < ?`, pages.SyncFormat)
 	if err != nil {
 		return err
 	}

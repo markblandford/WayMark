@@ -1,26 +1,50 @@
+{{define "labeltree"}}
+<ul class="labels">
+{{range .}}
+  <li>
+  {{if .Children}}
+    <details{{if .Active}} open{{end}}><summary><a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a> <small>{{.Count}}</small></summary>
+    {{template "labeltree" .Children}}
+    </details>
+  {{else}}
+    <a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a> <small>{{.Count}}</small>
+  {{end}}
+  </li>
+{{end}}
+</ul>
+{{end}}
+
 {{template "head" .}}
 <h1>Pages</h1>
-<p>Every web address you have bookmarked has a page, where you can keep notes and tags. A page stays here after its bookmark is removed only if it has notes or tags.</p>
-
-{{if .Data.Deleted}}<p class="notice" role="status">That page had no notes or tags left and is no longer bookmarked, so it was removed.</p>{{end}}
-
-<p class="filters">
-  {{if or .Data.Tag .Data.NotBookmarked}}<a href="/pages">All pages</a> ·{{end}}
-  <a href="/pages?bookmarked=no"{{if .Data.NotBookmarked}} aria-current="page"{{end}}>Not bookmarked</a>
-  {{if .Data.Tags}} · Tags:
-    {{range .Data.Tags}}<a href="/pages?tag={{.}}"{{if eq . $.Data.Tag}} aria-current="page"{{end}}>{{.}}</a> {{end}}
+<div class="with-sidebar">
+<aside id="sidebar">
+  <h2>Labels</h2>
+  {{if .Data.Labels}}{{template "labeltree" .Data.Labels}}{{else}}<p class="hint">Labels come from your bookmark folders.</p>{{end}}
+  {{if .Data.Tags}}
+  <h2>Tags</h2>
+  <ul class="labels">{{range .Data.Tags}}<li><a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a></li>{{end}}</ul>
   {{end}}
+  <p><a href="/domains">Domains</a> · <a href="/pages?bookmarked=no">Not bookmarked</a> · <a href="/browse">Browse</a></p>
+</aside>
+
+<section>
+{{if .Data.Deleted}}<p class="notice" role="status">That page had no notes or tags left and is no longer bookmarked, so it was removed.</p>{{end}}
+{{if .Data.Chips}}
+<p class="chips">Filtered by:
+  {{range .Data.Chips}}<a class="chip" href="{{.Href}}" aria-label="Remove filter {{.Text}}">{{.Text}} ✕</a> {{end}}
+  {{if gt (len .Data.Chips) 1}}<a href="/pages">Clear all</a>{{end}}
 </p>
-{{with .Data.Tag}}<p>Showing pages tagged <strong>{{.}}</strong>.</p>{{end}}
+{{end}}
 
 {{if .Data.Pages}}
 <table id="pages">
-  <thead><tr><th>Title</th><th>Domain</th><th>Tags</th><th></th></tr></thead>
+  <thead><tr><th>Title</th><th>Domain</th><th>Labels</th><th>Tags</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Pages}}
     <tr>
       <td><a href="/pages/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</a></td>
       <td>{{.Domain}}</td>
+      <td>{{range $i, $l := .Labels}}{{if $i}}; {{end}}{{labelPath $l}}{{end}}</td>
       <td>{{range $i, $t := .Tags}}{{if $i}}, {{end}}{{$t}}{{end}}</td>
       <td>{{if not .Bookmarked}}<em>not bookmarked</em>{{end}}</td>
     </tr>
@@ -28,6 +52,8 @@
   </tbody>
 </table>
 {{else}}
-<p>No pages{{if or .Data.Tag .Data.NotBookmarked}} match{{else}} yet: they appear once a browser syncs its bookmarks{{end}}.</p>
+<p>No pages{{if .Data.Chips}} match these filters{{else}} yet: they appear once a browser syncs its bookmarks{{end}}.</p>
 {{end}}
+</section>
+</div>
 {{template "foot" .}}

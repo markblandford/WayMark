@@ -196,3 +196,30 @@ func TestNodeJSON_OnlyTypeFields(t *testing.T) {
 		t.Errorf("bookmark: %s", b)
 	}
 }
+
+func TestRootsAt(t *testing.T) {
+	t.Parallel()
+	r := Roots{Toolbar: []Node{
+		{Type: TypeBookmark, Title: "x", URL: "https://x/"},
+		{Type: TypeFolder, Title: "Work", Children: []Node{{Type: TypeFolder, Title: "Go"}, {Type: TypeBookmark, Title: "Plan", URL: "https://p/"}}},
+	}}
+	nodes, path, ok := r.At("toolbar")
+	if !ok || len(nodes) != 2 || !reflect.DeepEqual(path, []string{"Toolbar"}) {
+		t.Fatalf("root: %v %v %v", nodes, path, ok)
+	}
+	nodes, path, ok = r.At("toolbar", 1)
+	if !ok || nodes[1].Title != "Plan" || !reflect.DeepEqual(path, []string{"Toolbar", "Work"}) {
+		t.Fatalf("Work: %v %v %v", nodes, path, ok)
+	}
+	if _, path, ok = r.At("toolbar", 1, 0); !ok || !reflect.DeepEqual(path, []string{"Toolbar", "Work", "Go"}) {
+		t.Fatalf("Go: %v %v", path, ok)
+	}
+	for _, bad := range [][]int{{0}, {5}, {-1}, {1, 1}} { // a bookmark, out of range, negative
+		if _, _, ok := r.At("toolbar", bad...); ok {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if _, _, ok := r.At("nope"); ok {
+		t.Error("unknown root accepted")
+	}
+}

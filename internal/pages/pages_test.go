@@ -291,3 +291,51 @@ func TestPages_OwnerScoped(t *testing.T) {
 		t.Errorf("B's pages: %+v", lb)
 	}
 }
+
+func labelKeys(t *testing.T, d *sql.DB, key string) []string {
+	t.Helper()
+	rows, err := d.Query(`SELECT l.label_key FROM page_locations l JOIN pages p ON p.id = l.page_id
+		WHERE p.url_key = ? ORDER BY l.position`, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		rows.Scan(&k)
+		out = append(out, k)
+	}
+	return out
+}
+
+func TestSync_LabelKeys(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.sync(f.userID,
+		bm("https://go.dev/doc", "Doc", "Toolbar", "Work", "Go"),
+		bm("https://go.dev/doc", "Doc", "Other bookmarks", "Reading"),
+		bm("https://w.example/", "W1", "Toolbar", "Work"),
+		bm("https://w2.example/", "W2", "Other bookmarks", "Work"),
+		bm("https://root.example/", "Root", "Toolbar"),
+		bm("https://sep.example/", "Sep", "Toolbar", "A › B"),
+		bm("https://nested.example/", "Nested", "Toolbar", "A", "B"),
+	)
+	check := func(key string, want ...string) {
+		t.Helper()
+		if got := labelKeys(t, f.db, key); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
+	check("https://go.dev/doc", LabelKey([]string{"Work", "Go"}), "Reading")
+	check("https://w.example/", "Work")
+	check("https://w2.example/", "Work") // same path, different root: same label
+	check("https://root.example/", "")   // directly in a root: no label
+	check("https://sep.example/", "A › B")
+	check("https://nested.example/", LabelKey([]string{"A", "B"}))
+	var format int
+	f.db.QueryRow(`SELECT format FROM page_sync WHERE user_id = ?`, f.userID).Scan(&format)
+	if format != SyncFormat {
+		t.Errorf("format %d", format)
+	}
+}

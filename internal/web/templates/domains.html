@@ -1,0 +1,15 @@
+{{template "head" .}}
+<h1>Domains</h1>
+<p>Your pages by site, most pages first. A domain groups its subdomains: <code>pkg.go.dev</code> is listed under <code>go.dev</code>.</p>
+{{if .Data}}
+<table id="domains">
+  <thead><tr><th>Domain</th><th>Pages</th></tr></thead>
+  <tbody>
+  {{range .Data}}<tr><td><a href="{{.Href}}">{{.Domain}}</a></td><td>{{.Count}}</td></tr>{{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No pages yet.</p>
+{{end}}
+<p><a href="/pages">Back to pages</a></p>
+{{template "foot" .}}

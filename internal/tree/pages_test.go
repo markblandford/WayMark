@@ -77,7 +77,7 @@ func TestBackfill_ExistingVersions(t *testing.T) {
 	f := newFixture(t)
 	f.mustPush(nil, Roots{Other: []Node{bmk("Old", "https://old.example/"), bmk("Bm", "javascript:x")}})
 	// Simulate data from before pages existed.
-	if _, err := f.db.Exec(`DELETE FROM pages`); err != nil {
+	if _, err := f.db.Exec(`DELETE FROM pages; DELETE FROM page_sync`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 { // idempotent
@@ -87,5 +87,35 @@ func TestBackfill_ExistingVersions(t *testing.T) {
 	}
 	if got := f.pageKeys(); len(got) != 1 || !got["https://old.example/"] {
 		t.Fatalf("pages %v", got)
+	}
+}
+
+func TestBackfill_AddsLabelsToExistingPages(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	ps := pages.NewStore(f.db)
+	f.mustPush(nil, Roots{Toolbar: []Node{fold("Work", fold("Go", bmk("Go", "https://go.dev/")))}})
+	l, _ := ps.List(ctx, f.userID, pages.Filter{})
+	ps.Save(ctx, f.userID, l[0].ID, "note", []string{"tag"})
+	// Simulate pages built before labels: no label keys, format 1.
+	if _, err := f.db.Exec(`UPDATE page_locations SET label_key = ''; UPDATE page_sync SET format = 1`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.store.BackfillPages(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var key string
+	var format int
+	f.db.QueryRow(`SELECT label_key FROM page_locations`).Scan(&key)
+	f.db.QueryRow(`SELECT format FROM page_sync WHERE user_id = ?`, f.userID).Scan(&format)
+	if key != pages.LabelKey([]string{"Work", "Go"}) || format != pages.SyncFormat {
+		t.Fatalf("label_key %q format %d", key, format)
+	}
+	p, _ := ps.Get(ctx, f.userID, l[0].ID)
+	if p.Notes != "note" || len(p.Tags) != 1 || p.ID != l[0].ID {
+		t.Errorf("content lost: %+v", p)
 	}
 }

@@ -1,0 +1,22 @@
+{{template "head" .}}
+<nav aria-label="Breadcrumb" class="crumbs">{{range $i, $c := .Data.Crumbs}}{{if $i}} › {{end}}<a href="{{$c.Href}}">{{$c.Name}}</a>{{end}}</nav>
+<h1>{{.Title}}</h1>
+{{if .Data.Items}}
+<ul class="browse">
+{{range .Data.Items}}
+  {{if eq .Kind "folder"}}
+  <li class="folder">📁 <a href="{{.Href}}">{{if .Title}}{{.Title}}{{else}}(untitled folder){{end}}</a> <small>{{.Count}}</small></li>
+  {{else if eq .Kind "bookmark"}}
+  <li class="bookmark">
+    {{if .Href}}<a href="{{.Href}}">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a>{{else}}{{if .Title}}{{.Title}}{{else}}(untitled){{end}}{{end}}
+    <small>{{if .WebURL}}<a href="{{.URL}}" rel="noopener noreferrer"><code>{{.URL}}</code></a>{{else}}<code>{{.URL}}</code>{{end}}</small>
+  </li>
+  {{else}}
+  <li class="separator"><hr></li>
+  {{end}}
+{{end}}
+</ul>
+{{else}}
+<p>This folder is empty.</p>
+{{end}}
+{{template "foot" .}}

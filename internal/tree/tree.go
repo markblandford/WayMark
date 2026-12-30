@@ -371,3 +371,25 @@ func (r Roots) Root(name string) []Node {
 	}
 	return nil
 }
+
+// At returns the folder reached from the named root by following child
+// indexes, its display path (root label first), and whether it exists. With
+// no indexes it returns the root's own contents.
+func (r Roots) At(root string, idx ...int) (nodes []Node, path []string, ok bool) {
+	l := r.list(root)
+	if l == nil {
+		return nil, nil, false
+	}
+	nodes, path = *l, []string{rootLabel[root]}
+	for _, i := range idx {
+		if i < 0 || i >= len(nodes) || nodes[i].Type != TypeFolder {
+			return nil, nil, false
+		}
+		path = append(path, nodes[i].Title)
+		nodes = nodes[i].Children
+	}
+	return nodes, path, true
+}
+
+// RootLabel is the display name of a root ("toolbar" -> "Toolbar").
+func RootLabel(root string) string { return rootLabel[root] }

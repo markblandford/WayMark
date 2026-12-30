@@ -5,7 +5,7 @@ Every web address you have bookmarked has a **page** in WayMark. That's where Wa
 - **Moving a bookmark** doesn't change its page.
 - **Restoring an old version** in History never changes notes or tags.
 
-Open **Pages** in the web view to see them.
+Open **Pages** in the web view to see them. The sidebar lets you filter by **label** (your bookmark folders), tag and domain, and the filters combine (see [labels.md](labels.md)).
 
 ## Which bookmarks have pages
 
@@ -34,12 +34,14 @@ Notes are **plain text**, up to 100,000 characters:
 
 ## Tags
 
-Enter tags separated by commas, for example `go, reading list, work`:
+Tags are **optional**. Your bookmark folders already appear as labels (see [labels.md](labels.md)), and for most organising, that's enough. Tags are extra names that live only in WayMark: useful for things like "to read" or "for the course", where you don't want another copy of the bookmark in another folder. On a page, they're under **Tags (optional)**, below the notes.
+
+Enter tags separated by commas, for example `reading, to do`:
 - Tags are flat: no hierarchy.
 - They're matched **ignoring case**: `Go` and `go` are the same tag. A tag keeps the spelling you first used. Case is only folded for the letters A–Z, so `Ä` and `ä` remain different tags.
 - Spaces around tags are ignored, and each tag can be up to 100 characters.
 
-On **Pages**, select a tag to list only the pages with it.
+On **Pages**, the **Tags** section appears once you've used a tag; select one to list only the pages with it.
 
 ## When a bookmark is removed
 

@@ -2,7 +2,8 @@
 {{with .Data.Page}}
 <h1>{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</h1>
 <p><a href="{{.Key}}" rel="noopener noreferrer">{{.Key}}</a></p>
-<p>Domain: {{.Domain}}{{if ne .Host .Domain}} (host {{.Host}}){{end}}</p>
+<p>Domain: <a href="/pages?domain={{.Domain}}">{{.Domain}}</a>{{if ne .Host .Domain}} (host {{.Host}}){{end}}</p>
+{{if .Labels}}<p>Labels: {{range $i, $l := .Labels}}{{if $i}}; {{end}}<a href="{{labelHref $l}}">{{labelPath $l}}</a>{{end}}</p>{{end}}
 {{if .Bookmarked}}
 <p>Bookmarked in: {{range $i, $l := .Locations}}{{if $i}}; {{end}}{{$l}}{{end}}</p>
 {{else}}
@@ -18,8 +19,10 @@
   <p><label for="notes">Notes</label><br>
   <textarea id="notes" name="notes" rows="8" cols="70">{{.Data.Notes}}</textarea></p>
   <p class="hint">Plain text: shown exactly as typed; web addresses become links.</p>
-  <p><label>Tags <input name="tags" value="{{.Data.Tags}}" placeholder="go, reading"></label></p>
-  <p class="hint">Separate tags with commas.</p>
+  <details{{if .Data.Tags}} open{{end}}><summary>Tags (optional)</summary>
+  <p><label>Tags <input name="tags" value="{{.Data.Tags}}" placeholder="reading, to do"></label></p>
+  <p class="hint">Extra names for this page that live only in WayMark; separate them with commas. Your bookmark folders already appear as labels.</p>
+  </details>
   <button type="submit">Save</button>
 </form>
 <p><a href="/pages">Back to pages</a></p>

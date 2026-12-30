@@ -17,6 +17,18 @@ type Bookmark struct {
 // PathSeparator joins a bookmark's path for display.
 const PathSeparator = " › "
 
+// LabelSeparator joins a label's folder names in storage (label_key). It is
+// the ASCII unit separator, which cannot be typed into a bookmark title, so
+// folder names are kept exactly whatever they contain.
+const LabelSeparator = "\x1f"
+
+// SyncFormat is the version of this sync logic; users whose pages were built
+// by an older one are resynced at startup (2: labels).
+const SyncFormat = 2
+
+// LabelKey joins folder names for storage.
+func LabelKey(segments []string) string { return strings.Join(segments, LabelSeparator) }
+
 // hasContent is the one place that says what makes a page worth keeping
 // without a bookmark. Screenshots, highlights and captured text join it later.
 const hasContent = `(notes <> '' OR EXISTS (SELECT 1 FROM page_tags WHERE page_tags.page_id = pages.id))`
@@ -26,9 +38,10 @@ const hasContent = `(notes <> '' OR EXISTS (SELECT 1 FROM page_tags WHERE page_t
 // normalised URL); a page whose URL is gone is kept as not bookmarked if it
 // has content, and deleted otherwise.
 func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark, now time.Time) error {
+	type location struct{ path, label string }
 	type entry struct {
 		title string
-		paths []string
+		locs  []location
 	}
 	byKey := map[string]*entry{}
 	var order []string
@@ -43,7 +56,11 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 			byKey[key] = e
 			order = append(order, key)
 		}
-		e.paths = append(e.paths, strings.Join(b.Path, PathSeparator))
+		var label string
+		if len(b.Path) > 1 {
+			label = LabelKey(b.Path[1:]) // the root is not part of the label
+		}
+		e.locs = append(e.locs, location{path: strings.Join(b.Path, PathSeparator), label: label})
 	}
 
 	existing := map[string]int64{}
@@ -85,7 +102,7 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 		return err
 	}
 	defer upsert.Close()
-	loc, err := tx.PrepareContext(ctx, `INSERT INTO page_locations (page_id, position, path) VALUES (?, ?, ?)`)
+	loc, err := tx.PrepareContext(ctx, `INSERT INTO page_locations (page_id, position, path, label_key) VALUES (?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -98,8 +115,8 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 		if err := upsert.QueryRowContext(ctx, userID, key, RuleVersion, e.title, host, domain, stamp, stamp).Scan(&id); err != nil {
 			return err
 		}
-		for i, p := range e.paths {
-			if _, err := loc.ExecContext(ctx, id, i, p); err != nil {
+		for i, l := range e.locs {
+			if _, err := loc.ExecContext(ctx, id, i, l.path, l.label); err != nil {
 				return err
 			}
 		}
@@ -117,5 +134,7 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 			return err
 		}
 	}
-	return nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO page_sync (user_id, format) VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET format = excluded.format`, userID, SyncFormat)
+	return err
 }
