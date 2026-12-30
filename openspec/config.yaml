@@ -46,7 +46,7 @@ context: |
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
     API saves; details in specs/tree-inbox). Every other tree change comes from a device or a restore.
 
-  Pages, labels, search (details in specs/pages, specs/labels, specs/page-fetch; search and capture not built yet):
+  Pages, labels, search (details in specs/pages, specs/labels, specs/page-fetch, specs/page-search; capture not built yet):
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
     separate from the tree and not versioned. Reverting the tree never changes them.
   - Pages follow the current tree in the same transaction as every version write. A page without
@@ -57,6 +57,11 @@ context: |
   - Store exact host and registrable domain (Public Suffix List); list by registrable domain.
   - Labels are derived, read-only, from the folder paths a URL appears in (stored as segment lists, roots hidden).
     Label filters include sub-folders; browsing the tree shows a folder's direct contents. Free tags are flat.
+  - Search (built) is an FTS5 index (page_search) of derived data. What it covers is defined in one place
+    (pages.indexPages); every write to searchable text must call it in the same transaction, and every new
+    searchable field must be added there. Startup reconciles the index with the data.
+  - User input never reaches FTS5 as syntax: pages.ParseQuery quotes every word. All search goes through
+    pages.Store.Search, where a later semantic/LLM source would be merged.
 
   Content and screenshots:
   - The extension captures title, text, favicon and screenshot; its capture wins over the server's.

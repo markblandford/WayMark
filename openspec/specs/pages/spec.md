@@ -87,7 +87,7 @@ A user SHALL be able to give a page any number of flat tags, entered as a comma-
 - **THEN** the page has the tags "Go", "learning" and "Reading"
 
 ### Requirement: Pages list and filters
-The web view SHALL list the user's pages by title, showing each page's domain, labels, tags and whether it is bookmarked. It SHALL filter by one label (including sub-folders), one tag (ignoring case), one domain and "not bookmarked", all of which can be combined so that a page must match every active filter, and SHALL show each active filter as a chip that removes it. The tag list SHALL only be shown once the user has used tags.
+The web view SHALL list the user's pages by title, showing each page's domain, labels, tags and whether it is bookmarked. It SHALL filter by one label (including sub-folders), one tag (ignoring case), one domain, "not bookmarked" and a search query, all of which can be combined so that a page must match every active filter, and SHALL show each active filter as a chip that removes it. The tag list SHALL only be shown once the user has used tags.
 
 #### Scenario: Filter by tag
 - **GIVEN** pages tagged "Go" and pages without that tag
@@ -112,6 +112,16 @@ The web view SHALL list the user's pages by title, showing each page's domain, l
 - **GIVEN** the user has never tagged a page
 - **WHEN** the user opens Pages
 - **THEN** no tag list is shown
+
+#### Scenario: Search combined with a label
+- **GIVEN** pages mentioning "kubernetes" under "Work" and under "Personal"
+- **WHEN** the user searches `kubernetes` and filters by label "Work"
+- **THEN** only the Work pages mentioning kubernetes are listed, with chips for the search and for "Work"
+
+#### Scenario: Remove the search chip
+- **GIVEN** the list is filtered by search `kubernetes` and label "Work"
+- **WHEN** the user removes the search chip
+- **THEN** all Work pages are listed in title order
 
 ### Requirement: Pages are scoped to their owner
 Users SHALL only see and edit their own pages, notes and tags. Two users bookmarking the same address SHALL have separate pages.
