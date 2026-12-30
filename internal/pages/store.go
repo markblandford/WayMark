@@ -43,6 +43,7 @@ type Page struct {
 	FetchError   string
 	FetchedAt    time.Time
 	HasIcon      bool
+	Ignored      bool // its site is on the owner's ignore list
 }
 
 // DisplayTitle is the bookmark's title, unless that is empty or just the
@@ -65,7 +66,8 @@ func (p Page) DisplayTitle() string {
 // pageCols selects a page with its fetched details; scanPage reads them.
 const pageCols = `p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.notes, p.updated_at,
 	COALESCE(f.title, ''), COALESCE(f.description, ''), COALESCE(f.status, ''), COALESCE(f.error, ''),
-	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host)`
+	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host),
+	` + ignoredSQL
 
 const pageFrom = ` FROM pages p LEFT JOIN page_fetch f ON f.page_id = p.id`
 
@@ -198,7 +200,7 @@ func scanPage(sc interface{ Scan(...any) error }, extra ...any) (Page, error) {
 	var p Page
 	var updated, fetched string
 	dest := append([]any{&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
-		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon}, extra...)
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return Page{}, err
 	}

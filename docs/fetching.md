@@ -12,6 +12,7 @@ This makes pages easier to recognise and, with search, easier to find. Your brow
 - **New pages** are fetched in the background shortly after a bookmark first appears, from any browser, the Inbox or a restore.
 - **Existing pages** are fetched gradually after you upgrade. At most 2 requests a second are made in total, so a few thousand pages take some tens of minutes.
 - **Each page is fetched once.** To refresh it, open the page and select **Fetch again**.
+- **Ignored sites are never fetched.** Add sites you don't want WayMark to contact, such as your bank or webmail, to **Ignored sites** (see [ignored-sites.md](ignored-sites.md)). Adding a site also removes what was already fetched from it.
 - **Failures:**
   - if a site is down or slow (a server error or timeout), WayMark tries again after about 10 minutes, then after about 100 minutes, and then gives up;
   - if a site refuses (for example "404 Not Found"), or the address isn't a normal web page, it isn't retried.
@@ -49,6 +50,6 @@ Pages already fetched keep their details.
 ## Limits
 
 - **Only UTF-8 pages** are read correctly. Titles from pages in older character sets may show "�".
-- **WayMark sees what a logged-out visitor sees.** Pages behind a login usually give the login page's title, or nothing.
+- **WayMark sees what a logged-out visitor sees.** Pages behind a login usually give the login page's title, or nothing. Ignore such sites to keep those titles out (see [ignored-sites.md](ignored-sites.md)).
 - **The page text itself** isn't fetched or searched yet.
 - **HTTP proxy settings (`HTTP_PROXY`, `HTTPS_PROXY`) are ignored on purpose:** a proxy would connect on WayMark's behalf, bypassing the private-network check. A server that can only reach the internet through a proxy can't fetch page details, and every page shows "could not connect". Turn fetching off in that case.

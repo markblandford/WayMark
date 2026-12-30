@@ -157,13 +157,14 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 }
 
 type pageData struct {
-	Page     pages.Page
-	Fetching bool   // fetching is on (shows "Fetch again")
-	Fetched  string // outcome of "Fetch again", if just done
-	Notes    string // form value (re-filled after an error)
-	Tags     string
-	Saved    bool
-	Error    string
+	Page        pages.Page
+	IgnoreLinks []navLink
+	Fetching    bool   // fetching is on (shows "Fetch again")
+	Fetched     string // outcome of "Fetch again", if just done
+	Notes       string // form value (re-filled after an error)
+	Tags        string
+	Saved       bool
+	Error       string
 }
 
 func (s *server) pageID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -191,7 +192,7 @@ func (s *server) pageView(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, http.StatusOK, "page.html", p.DisplayTitle(), pageData{
 		Page: p, Notes: p.Notes, Tags: strings.Join(p.Tags, ", "), Saved: r.URL.Query().Get("saved") == "1",
-		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"),
+		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"), IgnoreLinks: ignoreLinks(p),
 	})
 }
 
@@ -220,7 +221,7 @@ func (s *server) pageSave(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, gerr)
 			return
 		}
-		s.render(w, r, http.StatusBadRequest, "page.html", p.DisplayTitle(), pageData{Page: p, Notes: notes, Tags: tagsIn, Error: invalid.Msg, Fetching: s.Worker != nil})
+		s.render(w, r, http.StatusBadRequest, "page.html", p.DisplayTitle(), pageData{Page: p, Notes: notes, Tags: tagsIn, Error: invalid.Msg, Fetching: s.Worker != nil, IgnoreLinks: ignoreLinks(p)})
 	case err != nil:
 		s.serverError(w, r, err)
 	case deleted:
@@ -259,6 +260,10 @@ func (s *server) pageFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, err := s.Worker.FetchNow(r.Context(), currentUser(r).ID, id)
+	if errors.Is(err, pages.ErrIgnored) {
+		http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		return
+	}
 	if errors.Is(err, pages.ErrNotFound) {
 		s.pageError(w, r, http.StatusNotFound, "No such page.")
 		return

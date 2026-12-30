@@ -192,3 +192,23 @@ func TestInbox_NoFetchWhenOff(t *testing.T) {
 	tree, _ := e.apiReq("GET", "/api/ext/tree", key, "")
 	want(t, tree, 200, `"title":"https://go.dev/blog"`)
 }
+
+func TestInbox_IgnoredSiteNotFetched(t *testing.T) {
+	t.Parallel()
+	e, site, _ := newFetchEnv(t)
+	site.set("https://mybank.com/statements", "Sign in", "")
+	if _, err := pages.NewStore(e.db).IgnoreSite(t.Context(), e.friend.ID, "mybank.com"); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := e.newKey(e.friend, "Phone")
+	start := time.Now()
+	want(t, mustReq(e, key, `{"url":"https://mybank.com/statements"}`), 201)
+	if site.calls != 0 {
+		t.Errorf("ignored site contacted %d times", site.calls)
+	}
+	if time.Since(start) > time.Second {
+		t.Error("waited for an ignored site")
+	}
+	tree, _ := e.apiReq("GET", "/api/ext/tree", key, "")
+	want(t, tree, 200, `"title":"https://mybank.com/statements"`)
+}

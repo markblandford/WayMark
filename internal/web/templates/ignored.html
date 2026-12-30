@@ -1,0 +1,30 @@
+{{template "head" .}}
+<h1>Ignored sites</h1>
+<p>WayMark never contacts these sites on its own: it doesn't fetch their pages' titles, descriptions or icons, and doesn't wait for their titles when you save to the Inbox. An entry covers its site and everything below it: <code>mybank.com</code> also covers <code>www.mybank.com</code> and <code>secure.mybank.com</code>. <a href="/pages">Back to pages</a></p>
+
+{{with .Data}}
+{{if .Added}}<p class="notice" role="status">Ignored {{.Added}}: {{.Pages}} of your pages. Details fetched from it were removed.{{with .Replaced}} It replaced {{range $i, $r := .}}{{if $i}}, {{end}}{{$r}}{{end}}, which it covers.{{end}}</p>{{end}}
+{{if .Removed}}<p class="notice" role="status">{{.Removed}} is no longer ignored. Its pages will be fetched again.</p>{{end}}
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+
+<form method="post" action="/ignored">
+  <p><label>Site or address <input name="site" value="{{.Input}}" placeholder="mybank.com" required></label>
+  <button type="submit">Ignore</button></p>
+</form>
+
+{{if .Sites}}
+<table id="ignored">
+  <thead><tr><th>Site</th><th>Your pages</th><th></th></tr></thead>
+  <tbody>
+  {{range .Sites}}
+    <tr><td>{{.Host}}</td><td>{{.Pages}}</td>
+      <td><form method="post" action="/ignored/remove" class="inline"><input type="hidden" name="site" value="{{.Host}}"><button type="submit" aria-label="Remove {{.Host}}">Remove</button></form></td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">{{len .Sites}} of at most {{.Max}} sites.</p>
+{{else}}
+<p>No ignored sites. You can also ignore a site from a page's view or the <a href="/domains">Domains</a> page.</p>
+{{end}}
+{{end}}
+{{template "foot" .}}

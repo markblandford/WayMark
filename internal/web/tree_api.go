@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/markblandford/waymark/internal/pages"
 	"mime"
 	"net/http"
 	"strconv"
@@ -204,7 +205,7 @@ func (s *server) saveToInbox(r *http.Request, via tree.InboxVia, keyID int64, ur
 	if err != nil {
 		return tree.InboxResult{}, err
 	}
-	if untitled && s.Titler != nil {
+	if untitled && s.Titler != nil && !s.siteIgnored(r, url) {
 		ctx, cancel := context.WithTimeout(r.Context(), InboxTitleWait)
 		if t, err := s.Titler.Title(ctx, url); err == nil && strings.TrimSpace(t) != "" {
 			title = t
@@ -212,4 +213,16 @@ func (s *server) saveToInbox(r *http.Request, via tree.InboxVia, keyID int64, ur
 		cancel()
 	}
 	return s.Tree.SaveToInbox(r.Context(), currentUser(r).ID, via, keyID, url, title)
+}
+
+// siteIgnored reports whether the address's site is on the user's ignore
+// list (treating an error as ignored: never contact a site we can't check).
+func (s *server) siteIgnored(r *http.Request, address string) bool {
+	host, _ := pages.Domains(address)
+	ig, err := s.Pages.IsIgnored(r.Context(), currentUser(r).ID, host)
+	if err != nil {
+		s.Logger.Error("checking the ignore list", "err", err)
+		return true
+	}
+	return ig
 }

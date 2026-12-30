@@ -29,7 +29,7 @@ The **Tags** section only appears once you've tagged a page. Tags are optional: 
 
 ## Domains
 
-**Domains**, linked from the Pages sidebar, lists the sites your pages are on, most pages first. Subdomains are grouped under their registrable domain: `pkg.go.dev` counts as `go.dev`, and `www.bbc.co.uk` as `bbc.co.uk`. Select a domain to list its pages; you can add a label on top of that.
+**Domains**, linked from the Pages sidebar, lists the sites your pages are on, most pages first. Subdomains are grouped under their registrable domain: `pkg.go.dev` counts as `go.dev`, and `www.bbc.co.uk` as `bbc.co.uk`. Select a domain to list its pages; you can add a label on top of that. **Ignore** next to a domain stops WayMark contacting it (see [ignored-sites.md](ignored-sites.md)).
 
 ## Browse
 

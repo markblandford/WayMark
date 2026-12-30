@@ -1,11 +1,11 @@
 {{template "head" .}}
 <h1>Domains</h1>
-<p>Your pages by site, most pages first. A domain groups its subdomains: <code>pkg.go.dev</code> is listed under <code>go.dev</code>.</p>
+<p>Your pages by site, most pages first. A domain groups its subdomains: <code>pkg.go.dev</code> is listed under <code>go.dev</code>. To stop WayMark contacting a site, ignore it; see <a href="/ignored">Ignored sites</a>.</p>
 {{if .Data}}
 <table id="domains">
-  <thead><tr><th>Domain</th><th>Pages</th></tr></thead>
+  <thead><tr><th>Domain</th><th>Pages</th><th></th></tr></thead>
   <tbody>
-  {{range .Data}}<tr><td><a href="{{.Href}}">{{.Domain}}</a></td><td>{{.Count}}</td></tr>{{end}}
+  {{range .Data}}<tr><td><a href="{{.Href}}">{{.Domain}}</a></td><td>{{.Count}}</td><td><a href="{{.Ignore}}" aria-label="Ignore {{.Domain}}">Ignore</a></td></tr>{{end}}
   </tbody>
 </table>
 {{else}}

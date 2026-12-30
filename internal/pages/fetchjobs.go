@@ -26,6 +26,7 @@ func (s *Store) Due(ctx context.Context, now time.Time, limit int) ([]Job, error
 		SELECT f.page_id, p.user_id, p.url_key, p.host, f.attempts
 		FROM page_fetch f JOIN pages p ON p.id = f.page_id
 		WHERE (f.status = 'pending' OR (f.status = 'failed' AND f.attempts < ?)) AND f.next_at <= ?
+		AND NOT `+ignoredSQL+`
 		ORDER BY f.next_at, f.page_id LIMIT ?`, MaxFetchAttempts, now.UTC().Format(time.RFC3339), limit)
 	if err != nil {
 		return nil, err
@@ -45,9 +46,14 @@ func (s *Store) Due(ctx context.Context, now time.Time, limit int) ([]Job, error
 // JobFor returns the fetch job for one of the user's pages ("Fetch again").
 func (s *Store) JobFor(ctx context.Context, userID, pageID int64) (Job, error) {
 	j := Job{PageID: pageID, UserID: userID}
-	err := s.db.QueryRowContext(ctx, `SELECT url_key, host FROM pages WHERE user_id = ? AND id = ?`, userID, pageID).Scan(&j.URL, &j.Host)
+	var ignored bool
+	err := s.db.QueryRowContext(ctx, `SELECT p.url_key, p.host, `+ignoredSQL+` FROM pages p WHERE p.user_id = ? AND p.id = ?`,
+		userID, pageID).Scan(&j.URL, &j.Host, &ignored)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
+	}
+	if err == nil && ignored {
+		return Job{}, ErrIgnored
 	}
 	return j, err
 }
@@ -75,7 +81,7 @@ func (s *Store) RecordFetch(ctx context.Context, pageID int64, o Outcome, now ti
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO page_fetch (page_id, status, attempts, next_at, fetched_at, title, description, error)
-		SELECT id, ?, ?, ?, ?, ?, ?, ? FROM pages WHERE id = ?
+		SELECT p.id, ?, ?, ?, ?, ?, ?, ? FROM pages p WHERE p.id = ? AND NOT `+ignoredSQL+`
 		ON CONFLICT (page_id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
 			next_at = excluded.next_at, fetched_at = excluded.fetched_at, title = excluded.title,
 			description = excluded.description, error = excluded.error`,

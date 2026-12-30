@@ -141,6 +141,11 @@ func (w *Worker) process(ctx context.Context, j Job, background bool) Outcome {
 	if background {
 		w.wait(ctx)
 	}
+	// Checked again just before the request: the site may have been
+	// ignored after this batch was selected. Its row stays pending.
+	if w.ignored(ctx, j) {
+		return Outcome{Status: "pending", Attempts: j.Attempts}
+	}
 	d, err := w.Fetch.Page(ctx, j.URL)
 	o := Outcome{Status: "ok", Title: d.Title, Description: d.Description, Attempts: j.Attempts}
 	var fe *fetch.Error
@@ -170,6 +175,9 @@ func (w *Worker) process(ctx context.Context, j Job, background bool) Outcome {
 			if background {
 				w.wait(ctx)
 			}
+			if w.ignored(ctx, j) {
+				return o
+			}
 			if ct, data, err := w.Fetch.Favicon(ctx, page, d.Icons); err == nil {
 				if err := w.Store.SaveIcon(ctx, j.UserID, j.Host, ct, data, w.Now()); err != nil {
 					w.log().Error("saving an icon", "host", j.Host, "err", err)
@@ -178,6 +186,17 @@ func (w *Worker) process(ctx context.Context, j Job, background bool) Outcome {
 		}
 	}
 	return o
+}
+
+// ignored reports whether the job's site is on its owner's ignore list
+// (treating an error as ignored: never contact a site we can't check).
+func (w *Worker) ignored(ctx context.Context, j Job) bool {
+	ig, err := w.Store.IsIgnored(ctx, j.UserID, j.Host)
+	if err != nil {
+		w.log().Error("checking the ignore list", "host", j.Host, "err", err)
+		return true
+	}
+	return ig
 }
 
 func (w *Worker) log() *slog.Logger {

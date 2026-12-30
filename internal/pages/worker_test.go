@@ -2,6 +2,7 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -245,5 +246,102 @@ func TestList_IncludesFetchedDetails(t *testing.T) {
 	}
 	if _, _, err := f.store.Icon(ctx, f.other, "a.example"); err != ErrNotFound {
 		t.Errorf("other user's icon: %v", err)
+	}
+}
+
+func TestWorker_SkipsIgnored(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	ff := newFake()
+	var calls atomic.Int32
+	ff.pages["https://www.mybank.com/"] = func() (fetch.Details, error) {
+		calls.Add(1)
+		return fetch.Details{Title: "Bank"}, nil
+	}
+	f.ignore("mybank.com")
+	f.sync(f.userID, bm("https://www.mybank.com/", "Bank"), bm("https://ok.example/", "OK"))
+	now := time.Now()
+	w := newWorker(f, ff, &now)
+	if n := w.RunOnce(ctx); n != 1 {
+		t.Errorf("handled %d jobs, want 1 (the ignored page is not due)", n)
+	}
+	if calls.Load() != 0 || ff.iconCalls["www.mybank.com"] != 0 {
+		t.Error("ignored site contacted")
+	}
+	p, _ := f.byKey("https://www.mybank.com/")
+	if !p.Ignored || p.FetchStatus != "pending" {
+		t.Errorf("%+v", p)
+	}
+	if _, err := w.FetchNow(ctx, f.userID, p.ID); !errors.Is(err, ErrIgnored) || calls.Load() != 0 {
+		t.Errorf("FetchNow: %v, %d calls", err, calls.Load())
+	}
+}
+
+func TestWorker_IgnoredMidBatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	ff := newFake()
+	var calls atomic.Int32
+	ff.pages["https://www.mybank.com/"] = func() (fetch.Details, error) {
+		calls.Add(1)
+		return fetch.Details{Title: "Bank"}, nil
+	}
+	f.sync(f.userID, bm("https://www.mybank.com/", "Bank"))
+	jobs, _ := f.store.Due(ctx, time.Now(), 10) // selected before the ignore
+	f.ignore("mybank.com")
+	now := time.Now()
+	w := newWorker(f, ff, &now)
+	w.init()
+	o := w.process(ctx, jobs[0], true)
+	if calls.Load() != 0 || o.Status != "pending" {
+		t.Errorf("fetched a site ignored mid-batch: %d calls, %+v", calls.Load(), o)
+	}
+}
+
+func TestRecordFetch_IgnoredSkipped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://www.mybank.com/", "Bank"))
+	p, _ := f.byKey("https://www.mybank.com/")
+	f.ignore("mybank.com")
+	// A result arriving after the ignore (the request was already sent).
+	if err := f.store.RecordFetch(ctx, p.ID, Outcome{Status: "ok", Title: "Sign in"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.byKey("https://www.mybank.com/")
+	if got.FetchedTitle != "" || got.FetchStatus != "pending" {
+		t.Errorf("late result stored: %+v", got)
+	}
+	sameKeys(t, "search", f.indexed(f.userID, "sign"))
+}
+
+func TestUnignore_FetchesAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	ff := newFake()
+	f.sync(f.userID, bm("https://www.mybank.com/", "Bank"))
+	now := time.Now()
+	w := newWorker(f, ff, &now)
+	w.RunOnce(ctx) // fetched once
+	f.ignore("mybank.com")
+	if w.RunOnce(ctx) != 0 {
+		t.Fatal("ignored page fetched")
+	}
+	if err := f.store.UnignoreSite(ctx, f.userID, "mybank.com"); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.RunOnce(ctx); n != 1 {
+		t.Fatalf("after un-ignoring: %d jobs", n)
+	}
+	p, _ := f.byKey("https://www.mybank.com/")
+	if p.FetchStatus != "ok" || p.FetchedTitle == "" || !p.HasIcon || p.Ignored {
+		t.Errorf("%+v", p)
+	}
+	if ff.iconCalls["www.mybank.com"] != 2 {
+		t.Errorf("icon fetched %d times, want 2 (before and after)", ff.iconCalls["www.mybank.com"])
 	}
 }

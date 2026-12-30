@@ -13,7 +13,8 @@
 
 <section class="fetched">
   <h2>From the page</h2>
-  {{if eq .FetchStatus "ok"}}
+  {{if .Ignored}}<p class="hint">Not fetched: on your ignore list (<a href="/ignored">Ignored sites</a>).</p>
+  {{else if eq .FetchStatus "ok"}}
     {{with .FetchedTitle}}<p><strong>{{.}}</strong></p>{{end}}
     {{with .Description}}<p>{{.}}</p>{{end}}
     {{if and (not .FetchedTitle) (not .Description)}}<p class="hint">The page has no title or description.</p>{{end}}
@@ -24,7 +25,10 @@
   {{else}}<p class="hint">Not fetched.</p>{{end}}
 </section>
 {{end}}
-{{if .Data.Fetching}}
+{{if not .Data.Page.Ignored}}
+<p class="hint">Don't want WayMark to contact this site? {{range $i, $l := .Data.IgnoreLinks}}{{if $i}} · {{end}}<a href="{{$l.Href}}">Ignore {{$l.Name}}</a>{{end}}</p>
+{{end}}
+{{if and .Data.Fetching (not .Data.Page.Ignored)}}
 <form method="post" action="/pages/{{.Data.Page.ID}}/fetch" class="inline"><button type="submit">Fetch again</button></form>
 {{with .Data.Fetched}}<p class="notice" role="status">{{if eq . "ok"}}Fetched the page's details again.{{else}}Fetching again didn't work; see above.{{end}}</p>{{end}}
 {{end}}
