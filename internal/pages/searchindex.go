@@ -20,13 +20,13 @@ const (
 var stripMarks = strings.NewReplacer(markStart, "", markEnd, "")
 
 // searchRow is one page's searchable text, in page_search column order.
-type searchRow [7]string
+type searchRow [8]string
 
 // freshRows selects the searchable text of a user's pages (all of them when
 // ids is empty). This is the one definition of what search covers.
 const freshRowsSQL = `
 	SELECT p.id,
-		p.title || char(10) || COALESCE(f.title, ''),
+		p.title || char(10) || COALESCE(f.title, '') || char(10) || COALESCE(c.title, ''),
 		COALESCE((SELECT group_concat(name, ', ') FROM (
 			SELECT t.name FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
 			WHERE pt.page_id = p.id ORDER BY t.name COLLATE NOCASE)), ''),
@@ -34,10 +34,11 @@ const freshRowsSQL = `
 			SELECT DISTINCT replace(label_key, char(31), ' › ') AS l FROM page_locations
 			WHERE page_id = p.id AND label_key <> '' ORDER BY l)), ''),
 		p.host || ' ' || p.domain,
-		COALESCE(f.description, ''),
+		COALESCE(f.description, '') || char(10) || COALESCE(c.excerpt, ''),
 		p.notes,
-		p.url_key
-	FROM pages p LEFT JOIN page_fetch f ON f.page_id = p.id
+		p.url_key,
+		COALESCE(c.text, '')
+	FROM pages p LEFT JOIN page_fetch f ON f.page_id = p.id LEFT JOIN page_captures c ON c.page_id = p.id
 	WHERE p.user_id = ?`
 
 type querier interface {
@@ -65,7 +66,7 @@ func readRows(ctx context.Context, q querier, query string, args ...any) (map[in
 	for rows.Next() {
 		var id int64
 		var r searchRow
-		if err := rows.Scan(&id, &r[0], &r[1], &r[2], &r[3], &r[4], &r[5], &r[6]); err != nil {
+		if err := rows.Scan(&id, &r[0], &r[1], &r[2], &r[3], &r[4], &r[5], &r[6], &r[7]); err != nil {
 			return nil, err
 		}
 		out[id] = r
@@ -79,7 +80,7 @@ func readRows(ctx context.Context, q querier, query string, args ...any) (map[in
 // Rows of deleted pages are removed by the page_search_delete trigger.
 func indexPages(ctx context.Context, q querier, userID int64, ids ...int64) (written int, err error) {
 	freshQ, storedQ := freshRowsSQL, `
-		SELECT s.rowid, s.title, s.tags, s.labels, s.site, s.description, s.notes, s.url
+		SELECT s.rowid, s.title, s.tags, s.labels, s.site, s.description, s.notes, s.url, s.content
 		FROM page_search s WHERE s.rowid IN (SELECT id FROM pages WHERE user_id = ?`
 	args := []any{userID}
 	if len(ids) > 0 {
@@ -116,8 +117,8 @@ func indexPages(ctx context.Context, q querier, userID int64, ids ...int64) (wri
 			if del, err = q.PrepareContext(ctx, `DELETE FROM page_search WHERE rowid = ?`); err != nil {
 				return written, err
 			}
-			if ins, err = q.PrepareContext(ctx, `INSERT INTO page_search (rowid, title, tags, labels, site, description, notes, url)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
+			if ins, err = q.PrepareContext(ctx, `INSERT INTO page_search (rowid, title, tags, labels, site, description, notes, url, content)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
 				del.Close()
 				del = nil
 				return written, err
@@ -128,7 +129,7 @@ func indexPages(ctx context.Context, q querier, userID int64, ids ...int64) (wri
 				return written, err
 			}
 		}
-		if _, err := ins.ExecContext(ctx, id, r[0], r[1], r[2], r[3], r[4], r[5], r[6]); err != nil {
+		if _, err := ins.ExecContext(ctx, id, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]); err != nil {
 			return written, err
 		}
 		written++

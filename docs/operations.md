@@ -89,7 +89,7 @@ Every sync that **changes** a user's bookmarks stores a complete copy of their t
 
 There is **no pruning yet**: every version is kept. As a guide, a tree of 5,000 bookmarks in 100 folders takes about **120 KB** per version. At 10 changed syncs a day, that's about **440 MB a year** for that user. Smaller trees or fewer changes scale down proportionally.
 
-Pages (see [pages.md](pages.md)) take a few hundred bytes each plus their notes, so they're small next to the history.
+Pages (see [pages.md](pages.md)) take a few hundred bytes each plus their notes, so they're small next to the history. Captures are bigger: see below.
 
 Safety snapshots (see [history.md](history.md#saved-snapshots)) are stored the same way in `tree_snapshots`. Each takes about as much space as a version, but they're only saved just before a browser's bookmarks are replaced, which is rare.
 
@@ -111,4 +111,25 @@ sqlite3 -header -column ./waymark-data-copy/waymark.db \
 ```
 
 Outside a container, run the same `sqlite3` command against the database file directly.
+
+## Capture storage
+
+Each page captured by the browser extension (see [capture.md](capture.md)) stores two small pictures (about 20 to 40 KB together) and its main text (typically 5 to 50 KB, at most 200 KB) in the `page_captures` table, and its text is added to the search index (`page_search`) too. As a guide, 5,000 captured pages take **200 to 400 MB**. Captures are in the same SQLite file, so backups of `/data` include them.
+
+To see how much space captures use per user, on a copy of the database as above:
+
+```sh
+sqlite3 -header -column ./waymark-data-copy/waymark.db \
+  "SELECT u.email, COUNT(c.page_id) AS captures,
+          SUM(c.kind = 'click') AS saved_by_you,
+          COALESCE(SUM(length(c.image) + length(c.thumb)), 0) AS image_bytes,
+          COALESCE(SUM(length(c.text)), 0) AS text_bytes
+   FROM users u LEFT JOIN pages p ON p.user_id = u.id LEFT JOIN page_captures c ON c.page_id = p.id
+   GROUP BY u.id ORDER BY u.email;"
+# email            captures  saved_by_you  image_bytes  text_bytes
+# ---------------  --------  ------------  -----------  ----------
+# you@example.com  1200      85            36122880     21430272
+```
+
+Removing a page's last bookmark deletes the page with its capture, unless the page has a note. There's no other clean-up.
 

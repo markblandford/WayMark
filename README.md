@@ -27,6 +27,7 @@ WayMark is written in Go and built using spec-driven development with [OpenSpec]
 * [Search](docs/search.md): finding pages by title, address, notes, tags, labels and description
 * [Fetching page details](docs/fetching.md): titles, descriptions and site icons, and the safety rules
 * [Ignored sites](docs/ignored-sites.md): sites WayMark never contacts on its own
+* [Capturing pages](docs/capture.md): small screenshots and page text from the browser extension
 * [Labels, domains and browsing](docs/labels.md): filter pages by folder and site, and browse your bookmarks
 * [WayMark Inbox](docs/inbox.md): saving bookmarks from the web view, a phone or a bookmarklet
 * [Bookmark history](docs/history.md): viewing and restoring earlier versions of your bookmarks

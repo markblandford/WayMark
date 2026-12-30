@@ -95,6 +95,12 @@ Any other top-level folder, such as Chrome's company-managed bookmarks, isn't sy
 
 Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).
 
+## Capturing pages
+
+The popup's **Save page** and **Update page** keep a small picture and the main text of the page you're on, and an option captures bookmarked pages automatically when you visit them. See [capture.md](capture.md).
+
+**Permissions.** Capturing uses `activeTab` (access to the current tab when you click the toolbar button) and `scripting` (to read the page's main text). Neither shows a warning. Automatic capture asks for access to all sites only when you turn it on in the options.
+
 ## Search from the address bar
 
 Type **`wm`** and a space in the browser's address bar, then what you're looking for. As you type, WayMark suggests up to 6 of your pages, using the same search as WayMark's search box (see [search.md](search.md)): titles, addresses, notes, tags, labels and fetched descriptions all count.

@@ -3,6 +3,7 @@
 // tested with a fake one. Event handlers only schedule work and return.
 import { makeClient, type Result } from './api.ts';
 import { applyTree } from './apply.ts';
+import { runCapture } from './capture-actions.ts';
 import type { Browser, Message } from './browser.ts';
 import type { Settings } from './settings.ts';
 import { describe } from './status.ts';
@@ -127,6 +128,8 @@ export function wire(b: Browser, now: () => number = Date.now): { sync: (t: Trig
         await save(afterSettingsSaved(prev, next, await state()));
         return { ok: true };
       }
+      case 'capture':
+        return runCapture(b, () => sync('sync-now'), msg.tabId, msg.save);
       case 'test-connection': {
         const c = client(await settings());
         if (!c) return { kind: 'unreachable', message: 'Save the settings first.' } satisfies Result<never>;

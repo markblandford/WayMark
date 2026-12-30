@@ -227,3 +227,56 @@ test('omnibox is registered and suggests pages', async ({ sw, page }) => {
   expect(none.line).toContain('No WayMark pages match');
 });
 
+test('save page captures it', async ({ extContext, sw, page }) => {
+  const word = `zymurgy${stamp}`;
+  const url = `https://capture.example/article-${stamp}`;
+  // A small article page, served by the test itself (no internet).
+  const article = await extContext.newPage();
+  await article.route(url, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><html><head><title>Capture article ${stamp}</title></head><body>
+      <nav>Home | About | Contact</nav>
+      <article><h1>Capture article ${stamp}</h1>
+      ${'<p>Brewing is an old craft with many steps, and this paragraph exists to give Readability enough text to work with. </p>'.repeat(6)}
+      <p>The study of fermentation is called ${word}, which is the word this test searches for.</p></article>
+      <footer>Copyright notice</footer></body></html>`,
+  }));
+  await article.goto(url);
+  await article.bringToFront();
+  const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u }))[0]!.id!, url);
+
+  type Reply = { kind: string; link?: string; saved?: boolean; message?: string };
+  const capture = (save: boolean) => sw.evaluate(([id, s]) =>
+    (globalThis as { waymarkCapture?: (t: number, s: boolean) => Promise<unknown> }).waymarkCapture!(id, s) as Promise<Reply>, [tabId, save] as const);
+
+  // Save page: Inbox + capture, and the bookmark comes down to the browser.
+  const saved = await capture(true);
+  expect(saved).toMatchObject({ kind: 'ok', saved: true });
+  await expect.poll(async () => (await bookmarks(sw)).some((b) => b.url === url), { timeout: 15_000 }).toBe(true);
+
+  // Pages shows the thumbnail; the page view the image, saved by the user.
+  await page.goto(`${BASE}/pages?q=${word}`);
+  const row = page.locator('#pages tbody tr', { hasText: `Capture article ${stamp}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('img.thumb')).toHaveJSProperty('naturalWidth', 160);
+  await expect(row).toContainText('Page text:');
+  await page.goto(saved.link!);
+  await expect(page.locator('figure.capture img')).toHaveJSProperty('naturalWidth', 500);
+  await expect(page.locator('figure.capture figcaption')).toContainText('Saved by you');
+  await expect(page.getByText('Copyright notice')).toHaveCount(0);
+
+  // Update page captures again, without another Inbox save.
+  expect(await capture(false)).toMatchObject({ kind: 'ok', saved: false });
+  await article.close();
+});
+
+test('the popup fills in its capture section as soon as it opens', async ({ extContext, extensionId }) => {
+  // Opened as a tab, the popup's own page is the active tab: it can't be
+  // captured, which the section must say at once, without any sync first.
+  const popup = await extContext.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#capture-result')).toHaveText('Pages like this can’t be captured.');
+  await expect(popup.locator('#capture-btn')).toBeDisabled();
+  await popup.close();
+});
+

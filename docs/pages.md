@@ -48,7 +48,7 @@ On **Pages**, the **Tags** section appears once you've used a tag; select one to
 ## When a bookmark is removed
 
 A page whose address is no longer bookmarked anywhere is:
-- **kept if it has notes or tags**, shown as *not bookmarked*. Use the **Not bookmarked** filter to find them. Bookmark the address again, or restore a version that has it, and the page is bookmarked again with its notes and tags intact.
-- **removed otherwise.** There's nothing on it to keep. Fetched details (title, description, icon) don't count: they can be fetched again any time.
+- **kept if it has a note**, shown as *not bookmarked*. Use the **Not bookmarked** filter to find them. Bookmark the address again, or restore a version that has it, and the page is bookmarked again with its note intact.
+- **removed otherwise,** with its tags, capture (see [capture.md](capture.md)) and fetched details. Only a note keeps a page.
 
-If you clear the last note and tag from a page that isn't bookmarked, it's removed straight away.
+If you clear the note of a page that isn't bookmarked, it's removed straight away.

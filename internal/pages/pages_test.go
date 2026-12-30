@@ -139,10 +139,10 @@ func TestSync_PageWithContentKept(t *testing.T) {
 	if !ok || gone.Bookmarked || gone.Notes != "remember this" || len(gone.Locations) != 0 {
 		t.Fatalf("kept page: %+v ok=%v", gone, ok)
 	}
-	if tg, ok := f.byKey("https://t.example/"); !ok || tg.Bookmarked {
-		t.Fatalf("tag-only page: %+v ok=%v", tg, ok)
+	if _, ok := f.byKey("https://t.example/"); ok {
+		t.Fatal("tag-only page kept: only notes keep a page")
 	}
-	if l := f.list(Filter{NotBookmarked: true}); len(l) != 2 {
+	if l := f.list(Filter{NotBookmarked: true}); len(l) != 1 {
 		t.Errorf("not-bookmarked filter: %d", len(l))
 	}
 
@@ -154,23 +154,38 @@ func TestSync_PageWithContentKept(t *testing.T) {
 }
 
 func TestSync_5000BookmarksFast(t *testing.T) {
-	// Not parallel: it measures wall-clock time, so it runs before this
-	// package's parallel tests start instead of competing with them.
-	f := newFx(t)
-	var bms []Bookmark
-	for i := range 5000 {
-		bms = append(bms, bm(fmt.Sprintf("https://site%d.example/page/%d", i%300, i), fmt.Sprintf("Page %d", i), "Other bookmarks", fmt.Sprintf("F%d", i%100)))
+	// Not parallel: it measures time, so it runs before this package's
+	// parallel tests start. Other packages still run alongside, so it checks
+	// how time grows (linear, not quadratic) rather than a fixed budget: 5x
+	// the bookmarks should take about 5x as long, never ~25x.
+	bms := func(n int) []Bookmark {
+		var out []Bookmark
+		for i := range n {
+			out = append(out, bm(fmt.Sprintf("https://site%d.example/page/%d", i%300, i), fmt.Sprintf("Page %d", i), "Other bookmarks", fmt.Sprintf("F%d", i%100)))
+		}
+		return out
 	}
-	start := time.Now()
-	f.sync(f.userID, bms...)
-	first := time.Since(start)
-	start = time.Now()
-	f.sync(f.userID, bms[:4900]...) // a later version with 100 removed
-	second := time.Since(start)
-	// The first sync imports 5,000 new pages, building their search rows too
-	// (a one-off); later syncs only rewrite what changed.
-	if !raceEnabled && (first > 2*time.Second || second > time.Second) {
-		t.Errorf("sync took %v and %v, want < 2s and < 1s", first, second)
+	timeSyncs := func(n int) (first, second time.Duration, f *fx) {
+		f = newFx(t)
+		all := bms(n)
+		start := time.Now()
+		f.sync(f.userID, all...)
+		first = time.Since(start)
+		start = time.Now()
+		f.sync(f.userID, all[:n*49/50]...) // a later version with 2% removed
+		second = time.Since(start)
+		return first, second, f
+	}
+	small1, small2, _ := timeSyncs(1000)
+	big1, big2, f := timeSyncs(5000)
+	if !raceEnabled {
+		const maxRatio = 12 // linear is ~5; quadratic would be ~25
+		if big1 > maxRatio*small1 || big2 > maxRatio*small2 {
+			t.Errorf("sync grows faster than linear: 1,000 bookmarks %v/%v, 5,000 %v/%v", small1, small2, big1, big2)
+		}
+		if big1 > 10*time.Second || big2 > 10*time.Second {
+			t.Errorf("5,000 bookmarks took %v and %v", big1, big2)
+		}
 	}
 	if n := len(f.list(Filter{})); n != 4900 {
 		t.Errorf("%d pages", n)

@@ -27,6 +27,11 @@ for (const [name, manifest] of Object.entries(targets)) {
   cpSync(join(root, 'build'), out, { recursive: true });
   cpSync(join(root, 'icons'), join(out, 'icons'), { recursive: true });
   for (const f of statics) cpSync(join(root, 'src', f), join(out, f));
+  // Mozilla's Readability (Apache-2.0), injected into pages as a file to find
+  // their main text. Copied from node_modules, so it follows package.json.
+  mkdirSync(join(out, 'vendor'), { recursive: true });
+  cpSync(join(root, 'node_modules', '@mozilla', 'readability', 'Readability.js'), join(out, 'vendor', 'Readability.js'));
+  cpSync(join(root, 'node_modules', '@mozilla', 'readability', 'LICENSE.md'), join(out, 'vendor', 'Readability.LICENSE.md'));
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log(`built dist/${name}`);
 }

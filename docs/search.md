@@ -11,8 +11,9 @@ Search looks at everything WayMark knows about a page:
 | Your notes and tags | `migration`, `postgres` |
 | Labels: the folders the page is bookmarked in | `infra` finds pages in "Work › Infra" |
 | The description fetched from the page (see [fetching.md](fetching.md)) | `terraform` |
+| A capture's title, excerpt and the page's main text (see [capture.md](capture.md)) | `"write-ahead log"` |
 
-Pages that are no longer bookmarked but kept for their notes or tags are searched too, and show "not bookmarked".
+Pages that are no longer bookmarked but kept for their notes are searched too, and show "not bookmarked".
 
 ## What you can type
 
@@ -31,15 +32,15 @@ Pages that are no longer bookmarked but kept for their notes or tags are searche
 
 ## Results
 
-- **Most relevant first.** A word in the title or a tag counts most, then labels and the domain, then the description, then notes and the address.
+- **Most relevant first.** A word in the title or a tag counts most, then labels and the domain, then the description, then notes, captured page text and the address.
 - **Matching words are highlighted** in the title and description.
-- **A snippet shows other matches.** When the search also matches a tag, a label, a note or the address, one short extract is shown, such as "Note: …the **migration** ran out of disk…".
+- **A snippet shows other matches.** When the search also matches a tag, a label, a note, a capture's page text or the address, one short extract is shown, such as "Note: …the **migration** ran out of disk…" or "Page text: …the planner chose a **sequential** scan…".
 
 The search shows as a **Search** chip above the list, and combines with the other filters: a label, a tag, a domain and "not bookmarked" (see [labels.md](labels.md)). For example, search `kubernetes` and then select the label "Work" in the sidebar. A new search from the box on the Pages list keeps the other filters. Remove the Search chip to go back to the filtered list in title order.
 
 ## Limits
 
-- **The page's own text isn't searched,** only the details above. Capturing page text comes later.
+- **A page's own text is searched only once it's captured** (see [capture.md](capture.md)). WayMark doesn't fetch page text itself.
 - **Results update straight away** when bookmarks sync or you save notes or tags. Fetched descriptions count once they've been fetched.
 
 ## From other clients

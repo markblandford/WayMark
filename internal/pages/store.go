@@ -44,6 +44,14 @@ type Page struct {
 	FetchedAt    time.Time
 	HasIcon      bool
 	Ignored      bool // its site is on the owner's ignore list
+
+	Capture *CaptureInfo // what the extension captured, if anything
+}
+
+// CaptureInfo describes a page's capture (its images are served separately).
+type CaptureInfo struct {
+	Kind string // "click" (saved by the user) or "auto"
+	At   time.Time
 }
 
 // DisplayTitle is the bookmark's title, unless that is empty or just the
@@ -64,12 +72,18 @@ func (p Page) DisplayTitle() string {
 }
 
 // pageCols selects a page with its fetched details; scanPage reads them.
+// A capture's title and excerpt take the place of the fetched ones.
 const pageCols = `p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.notes, p.updated_at,
-	COALESCE(f.title, ''), COALESCE(f.description, ''), COALESCE(f.status, ''), COALESCE(f.error, ''),
+	COALESCE(NULLIF(c.title, ''), f.title, ''), COALESCE(NULLIF(c.excerpt, ''), f.description, ''),
+	COALESCE(f.status, ''), COALESCE(f.error, ''),
 	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host),
-	` + ignoredSQL
+	` + ignoredSQL + `, COALESCE(c.kind, ''), COALESCE(c.captured_at, '')`
 
-const pageFrom = ` FROM pages p LEFT JOIN page_fetch f ON f.page_id = p.id`
+// pageJoins are the tables pageCols reads besides pages p (never the
+// capture BLOBs, which have their own routes).
+const pageJoins = ` LEFT JOIN page_fetch f ON f.page_id = p.id LEFT JOIN page_captures c ON c.page_id = p.id`
+
+const pageFrom = ` FROM pages p` + pageJoins
 
 // Store reads and writes pages.
 type Store struct {
@@ -198,14 +212,18 @@ func (s *Store) labelsByPage(ctx context.Context, userID int64) (map[int64][][]s
 // scanPage reads pageCols, then any extra columns into extra.
 func scanPage(sc interface{ Scan(...any) error }, extra ...any) (Page, error) {
 	var p Page
-	var updated, fetched string
+	var updated, fetched, captureKind, capturedAt string
 	dest := append([]any{&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
-		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored}, extra...)
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored, &captureKind, &capturedAt}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return Page{}, err
 	}
 	p.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
 	p.FetchedAt, _ = time.Parse(time.RFC3339, fetched)
+	if captureKind != "" {
+		at, _ := time.Parse(time.RFC3339, capturedAt)
+		p.Capture = &CaptureInfo{Kind: captureKind, At: at}
+	}
 	return p, nil
 }
 
@@ -317,8 +335,8 @@ func ParseTags(s string) ([]string, error) {
 }
 
 // Save replaces a page's notes and tags. If the page is not bookmarked and
-// ends up with no content, it is deleted (deleted == true): such pages are
-// only kept for their content.
+// ends up without a note, it is deleted (deleted == true): such pages are
+// only kept for their notes.
 func (s *Store) Save(ctx context.Context, userID, id int64, notes string, tags []string) (deleted bool, err error) {
 	if utf8.RuneCountInString(notes) > MaxNotes {
 		return false, &ValidationError{Msg: fmt.Sprintf("a note can be at most %d characters", MaxNotes)}

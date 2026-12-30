@@ -35,7 +35,7 @@ func tables(t *testing.T, path string) map[string]bool {
 func TestMigrate_FreshDB(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "w.db")
 	got := tables(t, path)
-	for _, want := range []string{"users", "api_keys", "tree_versions", "tree_snapshots", "pages", "page_locations", "tags", "page_tags", "page_sync", "page_fetch", "favicons", "page_search", "ignored_sites"} {
+	for _, want := range []string{"users", "api_keys", "tree_versions", "tree_snapshots", "pages", "page_locations", "tags", "page_tags", "page_sync", "page_fetch", "favicons", "page_search", "ignored_sites", "page_captures"} {
 		if !got[want] {
 			t.Errorf("table %s missing", want)
 		}
@@ -57,8 +57,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 10 {
-		t.Errorf("user_version = %d, want 10", v)
+	if v != 11 {
+		t.Errorf("user_version = %d, want 11", v)
 	}
 }
 
@@ -202,5 +202,42 @@ func TestMigrate_0005KeepsVersions(t *testing.T) {
 	if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, restored_from, inbox_via, hash, bookmarks, folders, tree_gz)
 		VALUES (1, 9, 't', 1, 'web', x'dd', 0, 0, x'00')`); err == nil {
 		t.Error("a restore that is also an Inbox save was accepted")
+	}
+}
+
+func TestMigrate_0011RemovesTagOnlyPages(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 10)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't')`,
+		`INSERT INTO pages (id, user_id, url_key, rule_version, title, host, domain, bookmarked, notes, created_at, updated_at) VALUES
+			(1, 1, 'https://noted.example/', 1, 'N', 'noted.example', 'noted.example', 0, 'a note', 't', 't'),
+			(2, 1, 'https://tagged.example/', 1, 'T', 'tagged.example', 'tagged.example', 0, '', 't', 't'),
+			(3, 1, 'https://bookmarked.example/', 1, 'B', 'bookmarked.example', 'bookmarked.example', 1, '', 't', 't')`,
+		`INSERT INTO tags (id, user_id, name) VALUES (1, 1, 'go')`,
+		`INSERT INTO page_tags (page_id, tag_id) VALUES (2, 1), (3, 1)`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateTo(ctx, d, 11); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	rows, _ := d.Query(`SELECT id FROM pages ORDER BY id`)
+	for rows.Next() {
+		var id int
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if !reflect.DeepEqual(ids, []int{1, 3}) {
+		t.Errorf("pages left %v, want the noted and the bookmarked one", ids)
+	}
+	var tagRows int
+	d.QueryRow(`SELECT COUNT(*) FROM page_tags`).Scan(&tagRows)
+	if tagRows != 1 {
+		t.Errorf("%d page_tags rows left", tagRows)
 	}
 }

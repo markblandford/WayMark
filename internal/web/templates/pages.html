@@ -28,7 +28,7 @@
 </aside>
 
 <section>
-{{if .Data.Deleted}}<p class="notice" role="status">That page had no notes or tags left and is no longer bookmarked, so it was removed.</p>{{end}}
+{{if .Data.Deleted}}<p class="notice" role="status">That page has no note left and is no longer bookmarked, so it was removed.</p>{{end}}
 {{if .Data.Chips}}
 <p class="chips">Filtered by:
   {{range .Data.Chips}}<a class="chip" href="{{.Href}}" aria-label="Remove filter {{.Text}}">{{.Text}} ✕</a> {{end}}
@@ -42,7 +42,7 @@
   <tbody>
   {{range .Data.Pages}}
     <tr>
-      <td>{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}<a href="/pages/{{.ID}}">{{.Match.Title}}</a>
+      <td>{{if .Capture}}<img class="thumb" src="/pages/{{.ID}}/capture.webp?size=thumb&v={{.Capture.At.Unix}}" width="80" height="50" alt="" loading="lazy">{{end}}{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}<a href="/pages/{{.ID}}">{{.Match.Title}}</a>
         {{if .Description}}<br><small class="desc">{{.Match.Description}}</small>{{end}}
         {{with .Match.Snippet}}<br><small class="snippet">{{.Field}}: {{.HTML}}</small>{{end}}</td>
       <td>{{.Domain}}</td>

@@ -27,8 +27,8 @@ type Snippet struct {
 }
 
 // Relevance weights, in page_search column order: title, tags, labels,
-// site, description, notes, url.
-const rankSQL = `bm25(page_search, 10.0, 10.0, 5.0, 5.0, 3.0, 1.0, 1.0)`
+// site, description, notes, url, content (captured page text).
+const rankSQL = `bm25(page_search, 10.0, 10.0, 5.0, 5.0, 3.0, 1.0, 1.0, 1.0)`
 
 // snippetSQL extracts around matches in one column, with marker characters
 // around the matched words (turned into <mark> by renderSnippet).
@@ -39,7 +39,7 @@ func snippetSQL(col int) string {
 var snippetFields = []struct {
 	name string
 	col  int
-}{{"Tag", 1}, {"Label", 2}, {"Note", 5}, {"Address", 6}}
+}{{"Tag", 1}, {"Label", 2}, {"Note", 5}, {"Page text", 7}, {"Address", 6}}
 
 // Search lists the user's pages matching f.Query and the other filters,
 // most relevant first, at most limit (0 = all). An empty query lists pages
@@ -52,11 +52,11 @@ func (s *Store) Search(ctx context.Context, userID int64, f Filter, limit int) (
 	var args []any
 	switch {
 	case q.Empty():
-		sqlq = `SELECT ` + pageCols + `, '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
+		sqlq = `SELECT ` + pageCols + `, '', '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
 			` ORDER BY p.title COLLATE NOCASE, p.url_key`
 		args = append([]any{userID}, condArgs...)
 	case q.OnlyExclusions():
-		sqlq = `SELECT ` + pageCols + `, '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
+		sqlq = `SELECT ` + pageCols + `, '', '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
 			` AND p.id NOT IN (SELECT rowid FROM page_search WHERE page_search MATCH ?)` +
 			` ORDER BY p.title COLLATE NOCASE, p.url_key`
 		args = append(append([]any{userID}, condArgs...), q.exclude)
@@ -65,7 +65,7 @@ func (s *Store) Search(ctx context.Context, userID int64, f Filter, limit int) (
 		for _, sf := range snippetFields {
 			sqlq += `, ` + snippetSQL(sf.col)
 		}
-		sqlq += ` FROM page_search JOIN pages p ON p.id = page_search.rowid LEFT JOIN page_fetch f ON f.page_id = p.id
+		sqlq += ` FROM page_search JOIN pages p ON p.id = page_search.rowid` + pageJoins + `
 			WHERE page_search MATCH ? AND p.user_id = ?` + cond +
 			` ORDER BY ` + rankSQL + `, p.title COLLATE NOCASE, p.url_key`
 		args = append([]any{q.match, userID}, condArgs...)
@@ -82,8 +82,8 @@ func (s *Store) Search(ctx context.Context, userID int64, f Filter, limit int) (
 	var out []Result
 	var pagesOut []Page
 	for rows.Next() {
-		var snips [4]string
-		p, err := scanPage(rows, &snips[0], &snips[1], &snips[2], &snips[3])
+		var snips [5]string
+		p, err := scanPage(rows, &snips[0], &snips[1], &snips[2], &snips[3], &snips[4])
 		if err != nil {
 			return nil, err
 		}

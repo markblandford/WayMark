@@ -120,7 +120,7 @@ func TestIndex_MarkersStripped(t *testing.T) {
 	f.sync(f.userID, bm("https://a.example/", "Fake mark"))
 	var title string
 	f.db.QueryRow(`SELECT title FROM page_search`).Scan(&title)
-	if title != "Fake mark\n" {
+	if title != "Fake mark\n\n" {
 		t.Errorf("indexed title %q", title)
 	}
 }

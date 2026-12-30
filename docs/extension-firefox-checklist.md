@@ -20,7 +20,9 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
    npm run run:firefox
    ```
 
-   `run:firefox` opens a fresh, temporary Firefox profile with WayMark installed. The lint must report **0 errors**. Three "UNSUPPORTED_API" warnings are expected (`onChildrenReordered`, `onImportBegan`, `onImportEnded`): those are Chromium-only events that the extension skips in Firefox.
+   `run:firefox` opens a fresh, temporary Firefox profile with WayMark installed. The lint must report **0 errors**. Five warnings are expected:
+- three "UNSUPPORTED_API" (`onChildrenReordered`, `onImportBegan`, `onImportEnded`): Chromium-only events that the extension skips in Firefox;
+- two "UNSAFE_VAR_ASSIGNMENT" in `vendor/Readability.js`: Mozilla's Readability rebuilds a *copy* of the page to find its main text, never the page itself.
 
 3. Create two device keys. The dev server signs everyone in as `dev@localhost`, so both belong to the same account. `Other device` lets you push changes with `curl` as if from a second browser.
    1. In any browser, open <http://127.0.0.1:8080/devices>.
@@ -68,6 +70,14 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 | 19 | Stop the server (Ctrl+C in its terminal), type `wm from` and wait two seconds. Then start the server again | The first line reads "WayMark couldn’t be reached – press Enter to search in WayMark"; typing stays responsive throughout. The popup's sync status is unchanged |
 | 20 | Revoke the `Firefox checklist` key on the Devices page, then select **Sync now** in the popup | "Device key not accepted", with a **!** badge |
 | 21 | Type `wm from` in the address bar | The first line reads "WayMark didn’t accept this browser’s device key – press Enter to open options". **Enter** opens the extension's options |
+| 22 | Re-allow the `Firefox checklist` key: create a new key on the Devices page and save it in the options. Bookmark `https://en.wikipedia.org/wiki/Fermentation` in Firefox, open it, then open the WayMark popup | The popup shows **Update page** under "This page" |
+| 23 | Select **Update page** | "Captured." and **Open in WayMark**, which shows a picture of the page with "Saved by you"; on **Pages** the page has a small thumbnail |
+| 24 | Open `https://example.org/` (not bookmarked) and select **Save page** in the popup | "Saved to the WayMark Inbox and captured."; a moment later the WayMark Inbox folder in Firefox's toolbar has the page |
+| 25 | In the options, under **Capture**, turn on **Capture bookmarked pages automatically**, and **decline** the prompt | The switch stays off: "WayMark needs access to all sites…" |
+| 26 | Turn it on again and **allow** the prompt. Bookmark `https://en.wikipedia.org/wiki/Bread` and open it; wait 3 seconds | On WayMark's page for it: a picture with "Captured automatically" |
+| 27 | Delete the Bread page's capture (`sqlite3 waymark.db "DELETE FROM page_captures WHERE kind = 'auto'"`), then open `https://en.wikipedia.org/wiki/Bread` in a **private window** | No capture appears for it |
+| 28 | Ignore `wikipedia.org` on WayMark's Ignored sites page. Bookmark `https://en.wikipedia.org/wiki/Cheese` and open it in a normal window | No capture appears for it, and the Fermentation page keeps its "Saved by you" capture |
+| 29 | Turn **Capture bookmarked pages automatically** off, then select **Sync now** in the popup | "Automatic capture is off…"; Sync now still reaches the server. If the options page shows **Allow access to your WayMark server again**, select it and allow, then Sync now works |
 
 **Push a change as the other device** (checks 8 and 10). This adds one bookmark to the toolbar on top of the server's current version:
 

@@ -18,7 +18,9 @@ export function manifests(base, { e2e = false } = {}) {
     },
   };
   if (e2e) {
-    targets['chromium-e2e'] = { ...targets.chromium, host_permissions: ['http://127.0.0.1/*'] };
+    // Test build only: pre-granted access to the e2e server, and to all sites
+    // in place of the toolbar click (activeTab) a test can't make.
+    targets['chromium-e2e'] = { ...targets.chromium, host_permissions: ['<all_urls>'] };
   }
   return targets;
 }

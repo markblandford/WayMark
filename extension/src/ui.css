@@ -18,3 +18,7 @@ button { font: inherit; padding: .35rem .8rem; margin: .5rem .5rem 0 0; cursor: 
 #status-headline { font-weight: 600; margin: 0; }
 #status-detail { margin: .25rem 0 0; }
 button.primary { font-weight: 600; }
+
+label.check { font-weight: normal; display: flex; gap: .5rem; align-items: center; }
+#capture-result { min-height: 2.6em; } /* room for two lines, so the popup keeps its size */
+.capture-link { min-height: 1.4em; }

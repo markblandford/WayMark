@@ -5,7 +5,8 @@ Some sites you bookmark are ones WayMark shouldn't contact on its own: your bank
 **What ignoring a site does:**
 - **No background fetch.** WayMark doesn't fetch the title, description or icon of its pages (see [fetching.md](fetching.md)). The page shows "Not fetched: on your ignore list", and **Fetch again** isn't offered.
 - **No Inbox wait.** Saving one of its pages to the Inbox without a title keeps the address as the title, straight away (see [inbox.md](inbox.md)).
-- **It removes what was already fetched.** The fetched titles, descriptions and the site's icons go when you add the site, and search stops finding pages by them. Your bookmark titles, notes, tags and labels stay as they are.
+- **No automatic capture** by the browser extension (see [capture.md](capture.md)). You can still capture a page with **Save page** or **Update page**.
+- **It removes what was already fetched.** The fetched titles, descriptions, the site's icons and automatic captures go when you add the site, and search stops finding pages by them. Your bookmark titles, notes, tags, labels and the captures you saved stay as they are.
 
 It doesn't remove bookmarks or pages, and doesn't stop you opening the site. The list is yours alone, and shared by all your browsers.
 

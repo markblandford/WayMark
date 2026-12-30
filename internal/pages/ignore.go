@@ -246,6 +246,10 @@ func (s *Store) IgnoreSite(ctx context.Context, userID int64, input string) (Ign
 			fetched_at = NULL, title = '', description = '', error = '' WHERE page_id IN (`+ph+`)`, args...); err != nil {
 			return IgnoreResult{}, err
 		}
+		// Automatic captures go too; captures the user asked for stay.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM page_captures WHERE kind = 'auto' AND page_id IN (`+ph+`)`, args...); err != nil {
+			return IgnoreResult{}, err
+		}
 		if _, err := indexPages(ctx, tx, userID, ids...); err != nil {
 			return IgnoreResult{}, err
 		}

@@ -7,18 +7,27 @@
 {{if .Bookmarked}}
 <p>Bookmarked in: {{range $i, $l := .Locations}}{{if $i}}; {{end}}{{$l}}{{end}}</p>
 {{else}}
-<p><em>Not bookmarked.</em> Kept because it has notes or tags.</p>
+<p><em>Not bookmarked.</em> Kept because it has a note.</p>
 {{end}}
 {{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
 
+{{with .Capture}}
+<figure class="capture">
+  <img src="/pages/{{$.Data.Page.ID}}/capture.webp?v={{.At.Unix}}" width="500" alt="Screenshot of the page">
+  <figcaption>{{if eq .Kind "click"}}Saved by you{{else}}Captured automatically{{end}}, {{when .At}}.</figcaption>
+</figure>
+{{end}}
+
 <section class="fetched">
   <h2>From the page</h2>
-  {{if .Ignored}}<p class="hint">Not fetched: on your ignore list (<a href="/ignored">Ignored sites</a>).</p>
-  {{else if eq .FetchStatus "ok"}}
+  {{if or .Capture (and (eq .FetchStatus "ok") (not .Ignored))}}
     {{with .FetchedTitle}}<p><strong>{{.}}</strong></p>{{end}}
     {{with .Description}}<p>{{.}}</p>{{end}}
     {{if and (not .FetchedTitle) (not .Description)}}<p class="hint">The page has no title or description.</p>{{end}}
-    <p class="hint">Fetched {{when .FetchedAt}}.</p>
+  {{end}}
+  {{if .Capture}}<p class="hint">From the capture above.</p>
+  {{else if .Ignored}}<p class="hint">Not fetched: on your ignore list (<a href="/ignored">Ignored sites</a>).</p>
+  {{else if eq .FetchStatus "ok"}}<p class="hint">Fetched {{when .FetchedAt}}.</p>
   {{else if eq .FetchStatus "pending"}}<p class="hint">Not fetched yet.</p>
   {{else if eq .FetchStatus "failed"}}<p class="hint">Couldn't be fetched: {{.FetchError}}.</p>
   {{else if eq .FetchStatus "refused"}}<p class="hint">Not fetched: {{.FetchError}}.</p>

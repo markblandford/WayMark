@@ -24,6 +24,13 @@
   <p class="message" id="message" role="status"></p>
   <p class="hint" id="browser-sync-tip"><strong>Tip:</strong> turn off your browser's own bookmark sync for this profile (Chrome Sync or Firefox Sync, bookmarks only). WayMark keeps your bookmarks in sync, and running both causes unnecessary prompts.</p>
 
+  <h2>Capture</h2>
+  <p>Open the WayMark popup on any page and choose <strong>Save page</strong> or <strong>Update page</strong> to keep a small screenshot and the page's main text.</p>
+  <label class="check"><input type="checkbox" id="auto-capture"> Capture bookmarked pages automatically</label>
+  <p class="hint">When on, a bookmarked page without a capture is captured once when you visit it: never in private windows or on sites you ignore in WayMark. Your browser asks to allow access to all sites; turning this off gives it back.</p>
+  <p class="message" id="capture-message" role="status"></p>
+  <button type="button" id="regrant" hidden>Allow access to your WayMark server again</button>
+
   <h2>Sync</h2>
   <div id="status">
     <p id="status-headline"></p>

@@ -7,12 +7,15 @@ import { manifests } from '../manifests.mjs';
 
 const base = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'manifest.json'), 'utf8'));
 
-test('both browsers get the wm keyword and no new site or API access', () => {
+test('both browsers: wm keyword, capture permissions without install warnings', () => {
   const m = manifests(base);
   for (const name of ['chromium', 'firefox']) {
     assert.deepEqual(m[name].omnibox, { keyword: 'wm' }, name);
-    assert.deepEqual(m[name].permissions, ['bookmarks', 'storage', 'alarms'], name);
-    assert.deepEqual(m[name].optional_host_permissions, ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'], name);
+    // activeTab and scripting show no warning; "tabs" would ("Read your browsing history").
+    assert.deepEqual(m[name].permissions, ['bookmarks', 'storage', 'alarms', 'activeTab', 'scripting'], name);
+    assert.ok(!m[name].permissions.includes('tabs'), name);
+    // All-sites access stays optional: requested only by the automatic-capture switch.
+    assert.deepEqual(m[name].optional_host_permissions, ['https://*/*', 'http://*/*', 'http://localhost/*', 'http://127.0.0.1/*'], name);
     assert.equal(m[name].host_permissions, undefined, name);
   }
 });

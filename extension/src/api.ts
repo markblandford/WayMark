@@ -21,6 +21,17 @@ export type ClientOptions = {
 /** A page found by GET /api/ext/search. */
 export type Hit = { id: number; url: string; title: string; domain: string; description: string; bookmarked: boolean };
 
+/** One capture for POST /api/ext/captures (docs/capture.md). */
+export type CaptureUpload = {
+  url: string;
+  kind: 'click' | 'auto';
+  title: string;
+  excerpt: string;
+  text: string;
+  image: Blob;
+  thumb: Blob;
+};
+
 export type Pulled = { notModified: true } | { notModified: false; version: number; roots: Roots };
 
 export type Client = {
@@ -33,6 +44,13 @@ export type Client = {
   push(base: number | undefined, roots: Roots): Promise<Result<{ version: number; changed: boolean }>>;
   /** The key owner's pages matching q, most relevant first. signal cancels it early. */
   search(q: string, limit: number, signal?: AbortSignal, timeoutMs?: number): Promise<Result<Hit[]>>;
+  /** Saves an address to the WayMark Inbox (title empty: the server finds one). */
+  inbox(url: string, title: string): Promise<Result<{ added: boolean; version: number }>>;
+  /** Uploads a capture. 404 (no page) and 409 (automatic, not needed) are "rejected". */
+  capture(c: CaptureUpload): Promise<Result<{ pageId: number; kind: string }>>;
+  /** Whether a bookmarked address needs an automatic capture, and if not,
+   *  why ("no-page": the server has no page for it yet, e.g. not synced). */
+  captureNeeded(url: string): Promise<Result<{ needed: boolean; reason?: string }>>;
 };
 
 export function makeClient(o: ClientOptions): Client {
@@ -50,6 +68,8 @@ export function makeClient(o: ClientOptions): Client {
     // then rejects with a DOMException named "TimeoutError". AbortSignal.any
     // also aborts when the caller's signal does (named "AbortError").
     const timeout = AbortSignal.timeout(limitMs);
+    // FormData bodies are sent as they are (fetch sets the multipart boundary).
+    const raw = body instanceof FormData;
     const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
     let res: Response;
     try {
@@ -57,10 +77,10 @@ export function makeClient(o: ClientOptions): Client {
         method,
         headers: {
           Authorization: `Bearer ${o.key}`,
-          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+          ...(body !== undefined && !raw && { 'Content-Type': 'application/json' }),
           ...headers,
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: raw ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
         cache: 'no-store',
         signal,
       });
@@ -83,6 +103,7 @@ export function makeClient(o: ClientOptions): Client {
       case 409:
         return { kind: 'stale', current: Number(json.current) };
       case 400:
+      case 404:
       case 413:
       case 415:
         return { kind: 'rejected', status: res.status, message: String(json.error ?? res.statusText) };
@@ -112,6 +133,23 @@ export function makeClient(o: ClientOptions): Client {
       const qs = new URLSearchParams({ q, limit: String(limit) });
       const r = await call('GET', `/api/ext/search?${qs}`, undefined, {}, { signal, timeoutMs: searchTimeoutMs });
       return r.kind === 'ok' ? { kind: 'ok', value: (r.value.results ?? []) as Hit[] } : r;
+    },
+    async inbox(url, title) {
+      const r = await call('POST', '/api/ext/inbox', title ? { url, title } : { url });
+      return r.kind === 'ok' ? { kind: 'ok', value: { added: Boolean(r.value.added), version: Number(r.value.version) } } : r;
+    },
+    async capture(c) {
+      const form = new FormData();
+      for (const k of ['url', 'kind', 'title', 'excerpt', 'text'] as const) form.set(k, c[k]);
+      form.set('image', c.image, 'image');
+      form.set('thumb', c.thumb, 'thumb');
+      const r = await call('POST', '/api/ext/captures', form);
+      if (r.kind === 'stale') return { kind: 'rejected', status: 409, message: 'This page doesn’t need an automatic capture.' };
+      return r.kind === 'ok' ? { kind: 'ok', value: { pageId: Number(r.value.pageId), kind: String(r.value.kind) } } : r;
+    },
+    async captureNeeded(url) {
+      const r = await call('GET', `/api/ext/captures/needed?${new URLSearchParams({ url })}`);
+      return r.kind === 'ok' ? { kind: 'ok', value: { needed: Boolean(r.value.needed), reason: r.value.reason as string | undefined } } : r;
     },
   };
 }

@@ -5,13 +5,19 @@
 // calls it (checked by test/readonly.test.ts).
 import type { BookmarkWriter } from './apply.ts';
 import type { NativeNode } from './tree.ts';
+import { extractInPage, type Extracted, type ImageType } from './capture.ts';
+
+/** What the extension needs to know about a tab. url is only present for
+ *  tabs it has access to (activeTab after a click, or all-sites access). */
+export type TabInfo = { id: number; windowId: number; url?: string; title: string; incognito: boolean; active: boolean; loading?: boolean };
 
 export type Message =
   | { type: 'sync-now' }
   | { type: 'choose-waymark' }
   | { type: 'choose-mine' }
   | { type: 'save-settings'; origin: string; key: string }
-  | { type: 'test-connection' };
+  | { type: 'test-connection' }
+  | { type: 'capture'; tabId: number; save: boolean };
 
 /** Where the browser wants an address-bar choice opened. */
 export type Disposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
@@ -52,6 +58,25 @@ export interface Browser {
   omnibox: Omnibox;
   openTab(url: string, disposition: Disposition): void;
   openOptions(): void;
+
+  // Capture (docs/capture.md).
+  captureVisibleTab(windowId: number): Promise<string>;
+  encodeImage(dataUrl: string, width: number, type: ImageType, quality: number): Promise<Blob>;
+  extractPage(tabId: number): Promise<Extracted>;
+  activeTab(): Promise<TabInfo | undefined>;
+  getTab(tabId: number): Promise<TabInfo | undefined>;
+  focusedWindowId(): Promise<number | undefined>;
+  isBookmarked(url: string): Promise<boolean>;
+  /** A tab finished loading (fired for every tab; url only when accessible). */
+  onTabLoaded(cb: (tab: TabInfo) => void): void;
+  requestOrigins(patterns: string[]): Promise<boolean>;
+  removeOrigins(patterns: string[]): Promise<boolean>;
+  hasOrigins(patterns: string[]): Promise<boolean>;
+}
+
+function tabInfo(t: chrome.tabs.Tab | undefined): TabInfo | undefined {
+  if (!t || t.id === undefined) return undefined;
+  return { id: t.id, windowId: t.windowId, url: t.url, title: t.title ?? '', incognito: t.incognito, active: t.active, loading: t.status === 'loading' };
 }
 
 /** The real adapter. chrome.* is only read when a method is called, so
@@ -128,5 +153,56 @@ export function chromeBrowser(): Browser {
       else void chrome.tabs.create({ url, active: disposition === 'newForegroundTab' });
     },
     openOptions: () => void chrome.runtime.openOptionsPage(),
+
+    captureVisibleTab: (windowId) => chrome.tabs.captureVisibleTab(windowId, { format: 'png' }),
+    async encodeImage(dataUrl, width, type, quality) {
+      // Decode, scale to width with the same proportions, and encode. Works in
+      // Chromium's service worker and Firefox's event page alike.
+      const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      const height = Math.max(1, Math.round((bitmap.height * width) / bitmap.width));
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      return canvas.convertToBlob({ type, quality });
+    },
+    async extractPage(tabId) {
+      // Readability runs in the extension's isolated world, on a copy of the
+      // document; the page's own scripts never see it.
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['vendor/Readability.js'] });
+      const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: extractInPage });
+      return (r?.result as Extracted | undefined) ?? { title: '', excerpt: '', text: '' };
+    },
+    activeTab: async () => tabInfo((await chrome.tabs.query({ active: true, currentWindow: true }))[0]),
+    getTab: async (tabId) => {
+      try {
+        return tabInfo(await chrome.tabs.get(tabId));
+      } catch {
+        return undefined; // closed
+      }
+    },
+    focusedWindowId: async () => {
+      const w = await chrome.windows.getLastFocused();
+      return w.focused ? w.id : undefined;
+    },
+    async isBookmarked(url) {
+      try {
+        return (await chrome.bookmarks.search({ url })).length > 0;
+      } catch {
+        return false; // not a URL the bookmarks API accepts
+      }
+    },
+    onTabLoaded(cb) {
+      chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+        if (change.status === 'complete') {
+          const t = tabInfo(tab);
+          if (t) cb(t);
+        }
+      });
+    },
+    requestOrigins: (origins) => chrome.permissions.request({ origins }),
+    removeOrigins: (origins) => chrome.permissions.remove({ origins }),
+    hasOrigins: (origins) => chrome.permissions.contains({ origins }),
   };
 }

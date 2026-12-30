@@ -30,8 +30,9 @@ const SyncFormat = 2
 func LabelKey(segments []string) string { return strings.Join(segments, LabelSeparator) }
 
 // hasContent is the one place that says what makes a page worth keeping
-// without a bookmark. Screenshots, highlights and captured text join it later.
-const hasContent = `(notes <> '' OR EXISTS (SELECT 1 FROM page_tags WHERE page_tags.page_id = pages.id))`
+// without a bookmark: a note. Tags, captures and fetched details don't count;
+// they go with the page.
+const hasContent = `(notes <> '')`
 
 // SyncTx makes the user's pages match a new tree version, inside the
 // version's own transaction. Every http(s) URL gets a page (one per

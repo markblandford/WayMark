@@ -2,7 +2,7 @@
 // whose writes fire change events like a real browser; it records alarms and
 // badges, and lets the test fire import, alarm, focus and startup events.
 import type { BookmarkWriter } from '../src/apply.ts';
-import type { Browser, Disposition, Message, Suggestion } from '../src/browser.ts';
+import type { Browser, Disposition, Message, Suggestion, TabInfo } from '../src/browser.ts';
 import { FakeBookmarks } from './fake-bookmarks.ts';
 
 export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fetch; markup?: boolean } = {}) {
@@ -17,6 +17,18 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     alarm: [] as ((n: string) => void)[],
     omniboxChanged: [] as ((text: string, suggest: (s: Suggestion[]) => void) => void)[],
     omniboxEntered: [] as ((text: string, d: Disposition) => void)[],
+    tabLoaded: [] as ((t: TabInfo) => void)[],
+  };
+  // Capture-related state the test controls.
+  const env = {
+    tabs: new Map<number, TabInfo>(),
+    activeTabId: undefined as number | undefined,
+    focusedWindow: 1 as number | undefined,
+    bookmarked: new Set<string>(),
+    origins: new Set<string>(),
+    grant: true, // whether requestOrigins is allowed
+    screenshot: async (_w: number) => 'data:image/png;base64,AAAA',
+    extract: async (_t: number) => ({ title: 'Page title', excerpt: 'Excerpt', text: 'Main text' }),
   };
   let handler: ((m: Message) => Promise<unknown>) | undefined;
   const rec = {
@@ -28,6 +40,8 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     suggestions: [] as Suggestion[][], // what was passed to suggest(), in order
     opened: [] as { url: string; disposition: Disposition }[],
     optionsOpened: 0,
+    screenshots: 0,
+    encodes: [] as { width: number; type: string; quality: number }[],
   };
   const fireChanged = () => listeners.changed.forEach((f) => f());
   // Every write fires the change event synchronously, as early as possible:
@@ -72,6 +86,20 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     },
     openTab: (url, disposition) => { rec.opened.push({ url, disposition }); },
     openOptions: () => { rec.optionsOpened++; },
+    captureVisibleTab: async (w) => { rec.screenshots++; return env.screenshot(w); },
+    encodeImage: async (_d, width, type, quality) => {
+      rec.encodes.push({ width, type, quality });
+      return new Blob([new Uint8Array(width)], { type });
+    },
+    extractPage: (t) => env.extract(t),
+    activeTab: async () => (env.activeTabId === undefined ? undefined : env.tabs.get(env.activeTabId)),
+    getTab: async (id) => env.tabs.get(id),
+    focusedWindowId: async () => env.focusedWindow,
+    isBookmarked: async (url) => env.bookmarked.has(url),
+    onTabLoaded: (cb) => { listeners.tabLoaded.push(cb); },
+    requestOrigins: async (o) => { if (!env.grant) return false; o.forEach((x) => env.origins.add(x)); return true; },
+    removeOrigins: async (o) => { o.forEach((x) => env.origins.delete(x)); return true; },
+    hasOrigins: async (o) => o.every((x) => env.origins.has(x)),
   };
   return {
     b,
@@ -88,7 +116,9 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
       omniboxChanged: (text: string) =>
         listeners.omniboxChanged.forEach((f) => f(text, (s) => { rec.suggestions.push(s); })),
       omniboxEntered: (text: string, d: Disposition = 'currentTab') => listeners.omniboxEntered.forEach((f) => f(text, d)),
+      tabLoaded: (t: TabInfo) => listeners.tabLoaded.forEach((f) => f(t)),
     },
+    env,
     send: (m: Message) => handler!(m),
   };
 }

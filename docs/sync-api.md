@@ -202,3 +202,41 @@ curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/search?q=go+blog&limit=5"
 | `200 {"results":[...]}` | The matches, possibly none |
 | `400 {"error":"limit must be a whole number from 1 to 100"}` | Bad `limit` |
 | `401` | The key isn't accepted |
+
+## Captures: `POST /api/ext/captures`
+
+Stores a capture of one of the key owner's pages: two small pictures and its text, as the browser extension makes them (see [capture.md](capture.md)). The page must exist, so its address must be bookmarked. The request is `multipart/form-data`, at most 1 MiB:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `url` | yes | The page's address (normalised as for pages, so tracking parameters don't matter) |
+| `kind` | yes | `click` (the user asked: always replaces) or `auto` (refused if the page has a capture or its site is ignored) |
+| `title`, `excerpt` | no | Up to 1,000 and 2,000 characters |
+| `text` | no | The page's main text, plain UTF-8, up to 200 KB |
+| `image`, `thumb` (files) | yes | WebP or JPEG (detected from the bytes; both the same type), at most 200 KB and 50 KB |
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" \
+  -F url=https://go.dev/blog -F kind=click -F title='The Go Blog' -F text='Posts about Go.' \
+  -F image=@image.webp -F thumb=@thumb.webp \
+  $WM/api/ext/captures
+# {"kind":"click","pageId":2}
+```
+
+| Response | Meaning |
+|---|---|
+| `201 {"pageId":N,"kind":"..."}` | Stored |
+| `400 {"error":"..."}` | A missing or invalid field, or an image that isn't WebP or JPEG |
+| `404 {"error":"no page for this address: bookmark it first"}` | No such page |
+| `409 {"error":"..."}` | An automatic capture that isn't needed |
+| `413`, `401` | Over 1 MiB, or the key isn't accepted |
+
+## Capture needed: `GET /api/ext/captures/needed`
+
+Whether a bookmarked address should get an automatic capture: `true` only for an existing page with no capture, whose site isn't ignored. Otherwise `reason` says why: `no-page` (no such page, for example a bookmark that hasn't synced yet), `captured` or `ignored`.
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/captures/needed?url=https://go.dev/blog"
+# {"needed":false,"reason":"captured"}
+```
+

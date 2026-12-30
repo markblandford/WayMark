@@ -23,7 +23,7 @@ This makes pages easier to recognise and, with search, easier to find. Your brow
 
 **Icons** are fetched once per site and shown next to pages in the lists. They're served by your WayMark server, so sites don't see when you open your page lists. Only PNG, ICO, GIF and JPEG icons are kept (SVG icons can contain scripts), up to 100 KB.
 
-Fetched details don't keep a page alive: when you remove the last bookmark of a page without notes or tags, its fetched details go with it.
+Fetched details don't keep a page alive: when you remove the last bookmark of a page without a note, its fetched details go with it.
 
 ## Safety rules
 
