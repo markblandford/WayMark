@@ -102,6 +102,11 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 		return err
 	}
 	defer upsert.Close()
+	queue, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO page_fetch (page_id, status, next_at) VALUES (?, 'pending', '')`)
+	if err != nil {
+		return err
+	}
+	defer queue.Close()
 	loc, err := tx.PrepareContext(ctx, `INSERT INTO page_locations (page_id, position, path, label_key) VALUES (?, ?, ?, ?)`)
 	if err != nil {
 		return err
@@ -113,6 +118,9 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 		host, domain := Domains(key)
 		var id int64
 		if err := upsert.QueryRowContext(ctx, userID, key, RuleVersion, e.title, host, domain, stamp, stamp).Scan(&id); err != nil {
+			return err
+		}
+		if _, err := queue.ExecContext(ctx, id); err != nil { // new pages are fetched in the background
 			return err
 		}
 		for i, l := range e.locs {

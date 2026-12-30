@@ -150,11 +150,13 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 }
 
 type pageData struct {
-	Page  pages.Page
-	Notes string // form value (re-filled after an error)
-	Tags  string
-	Saved bool
-	Error string
+	Page     pages.Page
+	Fetching bool   // fetching is on (shows "Fetch again")
+	Fetched  string // outcome of "Fetch again", if just done
+	Notes    string // form value (re-filled after an error)
+	Tags     string
+	Saved    bool
+	Error    string
 }
 
 func (s *server) pageID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -180,8 +182,9 @@ func (s *server) pageView(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "page.html", p.Title, pageData{
+	s.render(w, r, http.StatusOK, "page.html", p.DisplayTitle(), pageData{
 		Page: p, Notes: p.Notes, Tags: strings.Join(p.Tags, ", "), Saved: r.URL.Query().Get("saved") == "1",
+		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"),
 	})
 }
 
@@ -210,7 +213,7 @@ func (s *server) pageSave(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, gerr)
 			return
 		}
-		s.render(w, r, http.StatusBadRequest, "page.html", p.Title, pageData{Page: p, Notes: notes, Tags: tagsIn, Error: invalid.Msg})
+		s.render(w, r, http.StatusBadRequest, "page.html", p.DisplayTitle(), pageData{Page: p, Notes: notes, Tags: tagsIn, Error: invalid.Msg, Fetching: s.Worker != nil})
 	case err != nil:
 		s.serverError(w, r, err)
 	case deleted:
@@ -218,4 +221,44 @@ func (s *server) pageSave(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10)+"?saved=1", http.StatusSeeOther)
 	}
+}
+
+// icon serves the signed-in user's stored favicon for a host. Icons are only
+// ever served by WayMark, never linked from the site.
+func (s *server) icon(w http.ResponseWriter, r *http.Request) {
+	ct, data, err := s.Pages.Icon(r.Context(), currentUser(r).ID, r.PathValue("host"))
+	if errors.Is(err, pages.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(data)
+}
+
+// pageFetch fetches a page's details again, now ("Fetch again").
+func (s *server) pageFetch(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.pageID(w, r)
+	if !ok {
+		return
+	}
+	if s.Worker == nil {
+		s.pageError(w, r, http.StatusNotFound, "Fetching is turned off on this server.")
+		return
+	}
+	o, err := s.Worker.FetchNow(r.Context(), currentUser(r).ID, id)
+	if errors.Is(err, pages.ErrNotFound) {
+		s.pageError(w, r, http.StatusNotFound, "No such page.")
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10)+"?fetched="+url.QueryEscape(o.Status), http.StatusSeeOther)
 }

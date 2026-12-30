@@ -42,7 +42,8 @@
   <tbody>
   {{range .Data.Pages}}
     <tr>
-      <td><a href="/pages/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</a></td>
+      <td>{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}<a href="/pages/{{.ID}}">{{.DisplayTitle}}</a>
+        {{with .Description}}<br><small class="desc">{{.}}</small>{{end}}</td>
       <td>{{.Domain}}</td>
       <td>{{range $i, $l := .Labels}}{{if $i}}; {{end}}{{labelPath $l}}{{end}}</td>
       <td>{{range $i, $t := .Tags}}{{if $i}}, {{end}}{{$t}}{{end}}</td>

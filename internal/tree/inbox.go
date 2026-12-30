@@ -186,6 +186,7 @@ func (s *Store) SaveToInbox(ctx context.Context, userID int64, via InboxVia, key
 		res.Version = v
 		return nil
 	})
+	s.committed(res.Added, err)
 	return res, err
 }
 

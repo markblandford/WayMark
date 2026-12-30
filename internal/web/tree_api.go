@@ -1,12 +1,14 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/tree"
@@ -185,11 +187,29 @@ func (s *server) apiInboxPost(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Titler fetches a page's title (internal/fetch; faked in tests).
+type Titler interface {
+	Title(ctx context.Context, url string) (string, error)
+}
+
+// InboxTitleWait is how long an untitled Inbox save waits for the page's title.
+const InboxTitleWait = 5 * time.Second
+
 // saveToInbox normalises the input and saves it; shared by the API and /add.
+// An untitled save first tries to fetch the page's title (outside any
+// database transaction), falling back to the address.
 func (s *server) saveToInbox(r *http.Request, via tree.InboxVia, keyID int64, url, title string) (tree.InboxResult, error) {
+	untitled := strings.TrimSpace(title) == ""
 	url, title, err := tree.NormalizeInboxInput(url, title)
 	if err != nil {
 		return tree.InboxResult{}, err
+	}
+	if untitled && s.Titler != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), InboxTitleWait)
+		if t, err := s.Titler.Title(ctx, url); err == nil && strings.TrimSpace(t) != "" {
+			title = t
+		}
+		cancel()
 	}
 	return s.Tree.SaveToInbox(r.Context(), currentUser(r).ID, via, keyID, url, title)
 }

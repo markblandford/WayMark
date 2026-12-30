@@ -24,6 +24,8 @@ Everything else is kept, because it can mean a different page:
 - `www.`;
 - `http` versus `https`.
 
+The server also fetches each page's own **title**, **description** and the site's **icon**, shown on the page and in the list (see [fetching.md](fetching.md)). Your bookmark's title stays the page's name, unless the bookmark has no real title.
+
 Each page shows its **domain**: the registrable domain, such as `go.dev` for `pkg.go.dev`, or `bbc.co.uk` for `www.bbc.co.uk`. Where it differs, it also shows the exact host.
 
 ## Notes
@@ -47,6 +49,6 @@ On **Pages**, the **Tags** section appears once you've used a tag; select one to
 
 A page whose address is no longer bookmarked anywhere is:
 - **kept if it has notes or tags**, shown as *not bookmarked*. Use the **Not bookmarked** filter to find them. Bookmark the address again, or restore a version that has it, and the page is bookmarked again with its notes and tags intact.
-- **removed otherwise.** There's nothing on it to keep.
+- **removed otherwise.** There's nothing on it to keep. Fetched details (title, description, icon) don't count: they can be fetched again any time.
 
 If you clear the last note and tag from a page that isn't bookmarked, it's removed straight away.

@@ -24,6 +24,7 @@ WayMark is written in Go and built using spec-driven development with [OpenSpec]
 * [Device keys](docs/devices.md): connecting the browser extension and other clients
 * [Browser extension](docs/extension.md): installing the extension and syncing a browser's bookmarks
 * [Pages](docs/pages.md): notes and tags for every bookmarked address
+* [Fetching page details](docs/fetching.md): titles, descriptions and site icons, and the safety rules
 * [Labels, domains and browsing](docs/labels.md): filter pages by folder and site, and browse your bookmarks
 * [WayMark Inbox](docs/inbox.md): saving bookmarks from the web view, a phone or a bookmarklet
 * [Bookmark history](docs/history.md): viewing and restoring earlier versions of your bookmarks

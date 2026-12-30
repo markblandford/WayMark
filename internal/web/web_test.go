@@ -38,7 +38,9 @@ type env struct {
 	friend users.User
 }
 
-func newEnv(t *testing.T) *env {
+// newEnv builds the handler; opts can adjust its dependencies (for example
+// to plug in a fake page fetcher).
+func newEnv(t *testing.T, opts ...func(*Deps)) *env {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "w.db"))
@@ -52,7 +54,11 @@ func newEnv(t *testing.T) *env {
 	kc := auth.NewKeyCache(e.access.CertsURL(), quiet)
 	v := &auth.Verifier{Issuer: accesstest.Issuer, Audience: accesstest.Audience, Keys: kc}
 
-	e.h, err = New(Deps{Users: e.users, Keys: e.keys, Tree: e.tree, Pages: pages.NewStore(d), WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet})
+	deps := Deps{Users: e.users, Keys: e.keys, Tree: e.tree, Pages: pages.NewStore(d), WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet}
+	for _, o := range opts {
+		o(&deps)
+	}
+	e.h, err = New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}

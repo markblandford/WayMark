@@ -135,5 +135,6 @@ func (s *Store) RestoreSnapshot(ctx context.Context, userID, id int64) (version 
 		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{fromSnapshot: id})
 		return err
 	})
+	s.committed(changed, err)
 	return version, changed, err
 }

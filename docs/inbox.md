@@ -7,7 +7,7 @@ Every save becomes a new version in History (see [history.md](history.md)), and 
 ## Saving from the web view
 
 1. Open **Add bookmark** in WayMark.
-2. Enter the **URL**. `https://` is added if you leave out the scheme, so `example.com/page` works. Optionally, enter a **Title**; without one, the URL is used.
+2. Enter the **URL**. `https://` is added if you leave out the scheme, so `example.com/page` works. Optionally, enter a **Title**. Without one, WayMark fetches the page's own title, waiting up to 5 seconds (see [fetching.md](fetching.md)), and falls back to the URL.
 3. Select **Save to Inbox**.
 
 The page confirms "Saved to your Inbox as version N". If you already have that page bookmarked elsewhere, it also tells you where, for example "Also bookmarked in: Toolbar › Work". The page is still added to the Inbox.

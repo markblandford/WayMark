@@ -29,6 +29,8 @@ type Deps struct {
 	Keys    *apikeys.Store
 	Tree    *tree.Store
 	Pages   *pages.Store
+	Worker  *pages.Worker // nil when fetching is off
+	Titler  Titler        // nil when fetching is off
 	WebAuth auth.Authenticator
 	Logger  *slog.Logger
 }
@@ -71,6 +73,8 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("GET /browse", s.browse)
 	site.HandleFunc("GET /browse/{path...}", s.browse)
 	site.HandleFunc("GET /pages/{id}", s.pageView)
+	site.HandleFunc("POST /pages/{id}/fetch", s.pageFetch)
+	site.HandleFunc("GET /icons/{host}", s.icon)
 	site.HandleFunc("POST /pages/{id}", s.pageSave)
 	site.HandleFunc("GET /add", s.addPage)
 	site.HandleFunc("POST /add", s.addSave)

@@ -18,6 +18,7 @@ const (
 	EnvAdminEmail       = "WAYMARK_ADMIN_EMAIL"
 	EnvAccessTeamDomain = "WAYMARK_ACCESS_TEAM_DOMAIN"
 	EnvAccessAUD        = "WAYMARK_ACCESS_AUD"
+	EnvFetch            = "WAYMARK_FETCH"
 )
 
 const (
@@ -36,6 +37,9 @@ type Serve struct {
 	AccessTeamDomain string
 	// AccessAUD is the Access application audience tag. Empty only in dev builds.
 	AccessAUD string
+	// Fetch enables fetching pages' titles, descriptions and favicons
+	// (WAYMARK_FETCH=off or false disables it).
+	Fetch bool
 }
 
 // AccessConfigured reports whether any Access setting is present.
@@ -51,6 +55,7 @@ func LoadServe(getenv func(string) string, dev bool) (Serve, error) {
 		AdminEmail:       strings.TrimSpace(getenv(EnvAdminEmail)),
 		AccessTeamDomain: strings.TrimSpace(getenv(EnvAccessTeamDomain)),
 		AccessAUD:        strings.TrimSpace(getenv(EnvAccessAUD)),
+		Fetch:            fetchEnabled(getenv(EnvFetch)),
 	}
 	if dev {
 		s.Listen = value(getenv, EnvListen, DefaultListenDev)
@@ -80,6 +85,14 @@ type User struct {
 // LoadUser reads the settings for the "user" subcommands.
 func LoadUser(getenv func(string) string) User {
 	return User{DBPath: value(getenv, EnvDB, DefaultDB)}
+}
+
+func fetchEnabled(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "off", "false", "0", "no":
+		return false
+	}
+	return true
 }
 
 func value(getenv func(string) string, key, def string) string {

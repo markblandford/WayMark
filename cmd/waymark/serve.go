@@ -14,6 +14,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/config"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/fetch"
 	"github.com/markblandford/waymark/internal/pages"
 	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
@@ -62,8 +63,24 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		return err
 	}
 
-	if err := tree.NewStore(d).BackfillPages(ctx); err != nil {
+	treeStore := tree.NewStore(d)
+	if err := treeStore.BackfillPages(ctx); err != nil {
 		return err
+	}
+	pageStore := pages.NewStore(d)
+
+	// The page fetcher reads titles, descriptions and favicons in the
+	// background, woken whenever a new version may have created pages.
+	var worker *pages.Worker
+	var titler web.Titler
+	if cfg.Fetch {
+		client := fetch.New()
+		worker = pages.NewWorker(pageStore, client, logger)
+		treeStore.OnVersion = worker.Nudge
+		titler = client
+		go worker.Run(ctx)
+	} else {
+		logger.Info("page fetching is off (WAYMARK_FETCH=off)")
 	}
 
 	var verifier *auth.Verifier
@@ -85,8 +102,10 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	handler, err := web.New(web.Deps{
 		Users:   userStore,
 		Keys:    apikeys.NewStore(d),
-		Tree:    tree.NewStore(d),
-		Pages:   pages.NewStore(d),
+		Tree:    treeStore,
+		Pages:   pageStore,
+		Worker:  worker,
+		Titler:  titler,
 		WebAuth: auth.NewWebAuthenticator(verifier),
 		Logger:  logger,
 	})

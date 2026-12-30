@@ -43,6 +43,16 @@ type Version struct {
 type Store struct {
 	db  *sql.DB
 	now func() time.Time
+	// OnVersion, if set, is called after a new version is committed (the
+	// page fetcher uses it to wake up). It must not block.
+	OnVersion func()
+}
+
+// committed reports a new version to OnVersion.
+func (s *Store) committed(changed bool, err error) {
+	if err == nil && changed && s.OnVersion != nil {
+		s.OnVersion()
+	}
 }
 
 // NewStore returns a Store backed by db.
@@ -118,6 +128,7 @@ func (s *Store) Push(ctx context.Context, userID, keyID int64, base *int64, root
 		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{keyID: keyID})
 		return err
 	})
+	s.committed(changed, err)
 	return version, changed, err
 }
 
@@ -136,6 +147,7 @@ func (s *Store) Restore(ctx context.Context, userID, from int64) (version int64,
 		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{fromVersion: from})
 		return err
 	})
+	s.committed(changed, err)
 	return version, changed, err
 }
 

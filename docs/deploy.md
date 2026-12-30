@@ -18,6 +18,7 @@ All settings are environment variables.
 | `WAYMARK_ADMIN_EMAIL` | on first start | | `you@example.com` | Makes sure this user exists and is an admin at every start (see [operations.md](operations.md)) |
 | `WAYMARK_DB` | no | `/data/waymark.db` | | Database file |
 | `WAYMARK_LISTEN` | no | `:8080` | `127.0.0.1:8080` | Listen address |
+| `WAYMARK_FETCH` | no | `on` | `off` | Fetch page titles, descriptions and favicons from bookmarked sites (see [fetching.md](fetching.md)). `off` stops all requests to bookmarked sites |
 
 WayMark refuses to start if a required setting is missing, and names the setting in its error:
 
@@ -40,6 +41,12 @@ WayMark trusts nothing about the network path. It verifies the Access token on e
    Don't widen this bypass, for example to `api/*` or `/`. Every other path would then reach WayMark without an Access token and be refused with 401.
 
 Every new user must be allowed in **both** places: the Access **Allow** policy and WayMark itself (see [operations.md](operations.md)).
+
+**Outbound access.** The server needs to reach:
+- your Access team domain, for its signing keys;
+- with `WAYMARK_FETCH` on (the default), the sites you bookmark, on ports 80 and 443 or whatever port an address names.
+
+It never connects to private or local networks for fetching (see [fetching.md](fetching.md#safety-rules)). The sites see your server's IP address. Fetching needs **direct** outbound access: proxy settings are ignored for safety, so behind a mandatory proxy, set `WAYMARK_FETCH=off`.
 
 WayMark fetches Access's public signing keys from `https://<team domain>/cdn-cgi/access/certs` at startup and every hour. If it can't get them, web pages return 503 until it can. The extension API keeps working.
 

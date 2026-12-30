@@ -54,6 +54,15 @@ func TestLoad_DevDoesNotRequireAccess(t *testing.T) {
 	}
 }
 
+func TestLoad_FetchSwitch(t *testing.T) {
+	for v, want := range map[string]bool{"": true, "on": true, "true": true, "off": false, "OFF": false, "false": false, "0": false} {
+		s, _ := LoadServe(env(map[string]string{EnvFetch: v}), true)
+		if s.Fetch != want {
+			t.Errorf("%s=%q: Fetch=%v", EnvFetch, v, s.Fetch)
+		}
+	}
+}
+
 func TestLoad_UserCommandsIgnoreAccess(t *testing.T) {
 	// Broken Access settings must not stop recovery commands.
 	u := LoadUser(env(map[string]string{EnvDB: "/tmp/x.db", EnvAccessTeamDomain: "https://broken/"}))

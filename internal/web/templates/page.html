@@ -1,6 +1,6 @@
 {{template "head" .}}
 {{with .Data.Page}}
-<h1>{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</h1>
+<h1>{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}{{.DisplayTitle}}</h1>
 <p><a href="{{.Key}}" rel="noopener noreferrer">{{.Key}}</a></p>
 <p>Domain: <a href="/pages?domain={{.Domain}}">{{.Domain}}</a>{{if ne .Host .Domain}} (host {{.Host}}){{end}}</p>
 {{if .Labels}}<p>Labels: {{range $i, $l := .Labels}}{{if $i}}; {{end}}<a href="{{labelHref $l}}">{{labelPath $l}}</a>{{end}}</p>{{end}}
@@ -10,6 +10,23 @@
 <p><em>Not bookmarked.</em> Kept because it has notes or tags.</p>
 {{end}}
 {{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
+
+<section class="fetched">
+  <h2>From the page</h2>
+  {{if eq .FetchStatus "ok"}}
+    {{with .FetchedTitle}}<p><strong>{{.}}</strong></p>{{end}}
+    {{with .Description}}<p>{{.}}</p>{{end}}
+    {{if and (not .FetchedTitle) (not .Description)}}<p class="hint">The page has no title or description.</p>{{end}}
+    <p class="hint">Fetched {{when .FetchedAt}}.</p>
+  {{else if eq .FetchStatus "pending"}}<p class="hint">Not fetched yet.</p>
+  {{else if eq .FetchStatus "failed"}}<p class="hint">Couldn't be fetched: {{.FetchError}}.</p>
+  {{else if eq .FetchStatus "refused"}}<p class="hint">Not fetched: {{.FetchError}}.</p>
+  {{else}}<p class="hint">Not fetched.</p>{{end}}
+</section>
+{{end}}
+{{if .Data.Fetching}}
+<form method="post" action="/pages/{{.Data.Page.ID}}/fetch" class="inline"><button type="submit">Fetch again</button></form>
+{{with .Data.Fetched}}<p class="notice" role="status">{{if eq . "ok"}}Fetched the page's details again.{{else}}Fetching again didn't work; see above.{{end}}</p>{{end}}
 {{end}}
 
 {{if .Data.Saved}}<p class="notice" role="status">Saved.</p>{{end}}

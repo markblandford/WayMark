@@ -38,7 +38,8 @@ export default defineConfig({
   // Build and start a dev build (fixed test user, no Cloudflare Access) on loopback.
   webServer: {
     command: 'go build -tags dev -o .bin/waymark-dev ../cmd/waymark && .bin/waymark-dev serve',
-    env: { WAYMARK_DB: dbPath, WAYMARK_LISTEN: `127.0.0.1:${port}` },
+    // WAYMARK_FETCH=off: the tests never make outbound requests to the sites they bookmark.
+    env: { WAYMARK_DB: dbPath, WAYMARK_LISTEN: `127.0.0.1:${port}`, WAYMARK_FETCH: 'off' },
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     timeout: 120_000,

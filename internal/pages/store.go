@@ -35,7 +35,39 @@ type Page struct {
 	Labels     [][]string // folder names of each label, in tree order, without duplicates
 	Locations  []string
 	UpdatedAt  time.Time
+
+	// What the server fetched (see fetchjobs.go).
+	FetchedTitle string
+	Description  string
+	FetchStatus  string // "pending", "ok", "failed", "refused"
+	FetchError   string
+	FetchedAt    time.Time
+	HasIcon      bool
 }
+
+// DisplayTitle is the bookmark's title, unless that is empty or just the
+// address, in which case the fetched title (if any) is used.
+func (p Page) DisplayTitle() string {
+	t := strings.TrimSpace(p.Title)
+	if t == "" || t == p.Key {
+		if p.FetchedTitle != "" {
+			return p.FetchedTitle
+		}
+	} else if k, ok := Key(t); ok && k == p.Key && p.FetchedTitle != "" {
+		return p.FetchedTitle
+	}
+	if t == "" {
+		return p.Key
+	}
+	return p.Title
+}
+
+// pageCols selects a page with its fetched details; scanPage reads them.
+const pageCols = `p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.notes, p.updated_at,
+	COALESCE(f.title, ''), COALESCE(f.description, ''), COALESCE(f.status, ''), COALESCE(f.error, ''),
+	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host)`
+
+const pageFrom = ` FROM pages p LEFT JOIN page_fetch f ON f.page_id = p.id`
 
 // Store reads and writes pages.
 type Store struct {
@@ -55,8 +87,7 @@ type Filter struct {
 
 // List returns the user's pages sorted by title (then URL), with their tags.
 func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error) {
-	q := `SELECT p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.notes, p.updated_at
-	      FROM pages p WHERE p.user_id = ?`
+	q := `SELECT ` + pageCols + pageFrom + ` WHERE p.user_id = ?`
 	args := []any{userID}
 	if f.NotBookmarked {
 		q += ` AND p.bookmarked = 0`
@@ -148,11 +179,13 @@ func (s *Store) labelsByPage(ctx context.Context, userID int64) (map[int64][][]s
 
 func scanPage(sc interface{ Scan(...any) error }) (Page, error) {
 	var p Page
-	var updated string
-	if err := sc.Scan(&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated); err != nil {
+	var updated, fetched string
+	if err := sc.Scan(&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon); err != nil {
 		return Page{}, err
 	}
 	p.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
+	p.FetchedAt, _ = time.Parse(time.RFC3339, fetched)
 	return p, nil
 }
 
@@ -178,9 +211,7 @@ func (s *Store) tagsByPage(ctx context.Context, userID int64) (map[int64][]strin
 
 // Get returns one of the user's pages with its tags and locations.
 func (s *Store) Get(ctx context.Context, userID, id int64) (Page, error) {
-	p, err := scanPage(s.db.QueryRowContext(ctx, `
-		SELECT id, url_key, title, host, domain, bookmarked, notes, updated_at
-		FROM pages WHERE user_id = ? AND id = ?`, userID, id))
+	p, err := scanPage(s.db.QueryRowContext(ctx, `SELECT `+pageCols+pageFrom+` WHERE p.user_id = ? AND p.id = ?`, userID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Page{}, ErrNotFound
 	}

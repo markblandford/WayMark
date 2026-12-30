@@ -165,7 +165,7 @@ curl -i -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/js
 ```
 
 - **`url`** is required. Without a scheme it gets `https://` (`go.dev` becomes `https://go.dev`).
-- **`title`** is optional; without it, the URL is the title.
+- **`title`** is optional; without it, the server fetches the page's title (waiting up to 5 seconds) and falls back to the URL (see [fetching.md](fetching.md)).
 - The same length and tree limits apply as for a push.
 
 | Response | Meaning |
