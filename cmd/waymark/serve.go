@@ -14,6 +14,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/config"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/pages"
 	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 	"github.com/markblandford/waymark/internal/web"
@@ -61,6 +62,10 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		return err
 	}
 
+	if err := tree.NewStore(d).BackfillPages(ctx); err != nil {
+		return err
+	}
+
 	var verifier *auth.Verifier
 	if !auth.DevMode {
 		kc := auth.NewKeyCache(auth.CertsURL(cfg.AccessTeamDomain), logger)
@@ -81,6 +86,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		Users:   userStore,
 		Keys:    apikeys.NewStore(d),
 		Tree:    tree.NewStore(d),
+		Pages:   pages.NewStore(d),
 		WebAuth: auth.NewWebAuthenticator(verifier),
 		Logger:  logger,
 	})

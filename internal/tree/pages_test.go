@@ -1,0 +1,91 @@
+package tree
+
+import (
+	"context"
+	"testing"
+
+	"github.com/markblandford/waymark/internal/pages"
+)
+
+func (f *fixture) pageKeys() map[string]bool {
+	f.t.Helper()
+	l, err := pages.NewStore(f.db).List(context.Background(), f.userID, pages.Filter{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, p := range l {
+		out[p.Key] = p.Bookmarked
+	}
+	return out
+}
+
+func TestPush_UpdatesPages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.mustPush(nil, Roots{Toolbar: []Node{fold("Work", bmk("Go", "https://go.dev"))}})
+	if got := f.pageKeys(); !got["https://go.dev/"] || len(got) != 1 {
+		t.Fatalf("pages %v", got)
+	}
+	// An identical push creates no version and does not touch pages.
+	f.mustPush(ptr(1), Roots{Toolbar: []Node{fold("Work", bmk("Go", "https://go.dev"))}})
+	f.mustPush(ptr(1), Roots{Toolbar: []Node{bmk("Rust", "https://rust-lang.org/")}})
+	if got := f.pageKeys(); got["https://go.dev/"] || !got["https://rust-lang.org/"] {
+		t.Fatalf("after second version: %v", got)
+	}
+}
+
+func TestRestore_BringsBackAnnotatedPage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	ps := pages.NewStore(f.db)
+	f.mustPush(nil, Roots{Toolbar: []Node{bmk("Go", "https://go.dev/")}})
+	l, _ := ps.List(ctx, f.userID, pages.Filter{})
+	ps.Save(ctx, f.userID, l[0].ID, "my note", []string{"lang"})
+
+	f.mustPush(ptr(1), Roots{}) // bookmark removed
+	if got := f.pageKeys(); got["https://go.dev/"] {
+		t.Fatalf("still bookmarked: %v", got)
+	}
+	if _, ok := f.pageKeys()["https://go.dev/"]; !ok {
+		t.Fatal("annotated page was deleted")
+	}
+	if _, _, err := f.store.Restore(ctx, f.userID, 1); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := ps.Get(ctx, f.userID, l[0].ID)
+	if !p.Bookmarked || p.Notes != "my note" || len(p.Tags) != 1 {
+		t.Fatalf("after restore: %+v", p)
+	}
+}
+
+func TestInboxSave_CreatesPage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.store.SaveToInbox(context.Background(), f.userID, InboxWeb, 0, "https://inbox.example/", "In"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.pageKeys(); !got["https://inbox.example/"] {
+		t.Fatalf("pages %v", got)
+	}
+}
+
+func TestBackfill_ExistingVersions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	f.mustPush(nil, Roots{Other: []Node{bmk("Old", "https://old.example/"), bmk("Bm", "javascript:x")}})
+	// Simulate data from before pages existed.
+	if _, err := f.db.Exec(`DELETE FROM pages`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // idempotent
+		if err := f.store.BackfillPages(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.pageKeys(); len(got) != 1 || !got["https://old.example/"] {
+		t.Fatalf("pages %v", got)
+	}
+}

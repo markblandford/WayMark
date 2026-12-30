@@ -1,0 +1,26 @@
+{{template "head" .}}
+{{with .Data.Page}}
+<h1>{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</h1>
+<p><a href="{{.Key}}" rel="noopener noreferrer">{{.Key}}</a></p>
+<p>Domain: {{.Domain}}{{if ne .Host .Domain}} (host {{.Host}}){{end}}</p>
+{{if .Bookmarked}}
+<p>Bookmarked in: {{range $i, $l := .Locations}}{{if $i}}; {{end}}{{$l}}{{end}}</p>
+{{else}}
+<p><em>Not bookmarked.</em> Kept because it has notes or tags.</p>
+{{end}}
+{{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
+{{end}}
+
+{{if .Data.Saved}}<p class="notice" role="status">Saved.</p>{{end}}
+{{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+
+<form method="post" action="/pages/{{.Data.Page.ID}}">
+  <p><label for="notes">Notes</label><br>
+  <textarea id="notes" name="notes" rows="8" cols="70">{{.Data.Notes}}</textarea></p>
+  <p class="hint">Plain text: shown exactly as typed; web addresses become links.</p>
+  <p><label>Tags <input name="tags" value="{{.Data.Tags}}" placeholder="go, reading"></label></p>
+  <p class="hint">Separate tags with commas.</p>
+  <button type="submit">Save</button>
+</form>
+<p><a href="/pages">Back to pages</a></p>
+{{template "foot" .}}

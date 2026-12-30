@@ -1,0 +1,251 @@
+package pages
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	MaxNotes   = 100_000 // characters
+	MaxTagName = 100     // characters
+)
+
+var ErrNotFound = errors.New("page not found")
+
+// ValidationError means the user's input was refused (HTTP 400).
+type ValidationError struct{ Msg string }
+
+func (e *ValidationError) Error() string { return e.Msg }
+
+// Page is a page with everything the web view shows.
+type Page struct {
+	ID         int64
+	Key        string
+	Title      string
+	Host       string
+	Domain     string
+	Bookmarked bool
+	Notes      string
+	Tags       []string
+	Locations  []string
+	UpdatedAt  time.Time
+}
+
+// Store reads and writes pages.
+type Store struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+func NewStore(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
+
+// Filter narrows List.
+type Filter struct {
+	Tag           string // matched ignoring case; "" for any
+	NotBookmarked bool
+}
+
+// List returns the user's pages sorted by title (then URL), with their tags.
+func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error) {
+	q := `SELECT p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.notes, p.updated_at
+	      FROM pages p WHERE p.user_id = ?`
+	args := []any{userID}
+	if f.NotBookmarked {
+		q += ` AND p.bookmarked = 0`
+	}
+	if f.Tag != "" {
+		q += ` AND EXISTS (SELECT 1 FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		                   WHERE pt.page_id = p.id AND t.name = ? COLLATE NOCASE)`
+		args = append(args, f.Tag)
+	}
+	q += ` ORDER BY p.title COLLATE NOCASE, p.url_key`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Page
+	index := map[int64]int{}
+	for rows.Next() {
+		p, err := scanPage(rows)
+		if err != nil {
+			return nil, err
+		}
+		index[p.ID] = len(out)
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	tags, err := s.tagsByPage(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for id, ts := range tags {
+		if i, ok := index[id]; ok {
+			out[i].Tags = ts
+		}
+	}
+	return out, nil
+}
+
+func scanPage(sc interface{ Scan(...any) error }) (Page, error) {
+	var p Page
+	var updated string
+	if err := sc.Scan(&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated); err != nil {
+		return Page{}, err
+	}
+	p.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
+	return p, nil
+}
+
+func (s *Store) tagsByPage(ctx context.Context, userID int64) (map[int64][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT pt.page_id, t.name FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		WHERE t.user_id = ? ORDER BY t.name COLLATE NOCASE`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]string{}
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], name)
+	}
+	return out, rows.Err()
+}
+
+// Get returns one of the user's pages with its tags and locations.
+func (s *Store) Get(ctx context.Context, userID, id int64) (Page, error) {
+	p, err := scanPage(s.db.QueryRowContext(ctx, `
+		SELECT id, url_key, title, host, domain, bookmarked, notes, updated_at
+		FROM pages WHERE user_id = ? AND id = ?`, userID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Page{}, ErrNotFound
+	}
+	if err != nil {
+		return Page{}, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT path FROM page_locations WHERE page_id = ? ORDER BY position`, id)
+	if err != nil {
+		return Page{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return Page{}, err
+		}
+		p.Locations = append(p.Locations, path)
+	}
+	tags, err := s.tagsByPage(ctx, userID)
+	if err != nil {
+		return Page{}, err
+	}
+	p.Tags = tags[id]
+	return p, rows.Err()
+}
+
+// Tags returns the names of the user's tags that are on at least one page.
+func (s *Store) Tags(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.name FROM tags t WHERE t.user_id = ?
+		AND EXISTS (SELECT 1 FROM page_tags pt WHERE pt.tag_id = t.id)
+		ORDER BY t.name COLLATE NOCASE`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// asciiLower folds only ASCII letters, matching SQLite's NOCASE.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// ParseTags splits a comma-separated list: trims each tag, drops empty ones
+// and duplicates (ignoring ASCII case, keeping the first spelling).
+func ParseTags(s string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		t := strings.Join(strings.Fields(part), " ")
+		if t == "" {
+			continue
+		}
+		if utf8.RuneCountInString(t) > MaxTagName {
+			return nil, &ValidationError{Msg: fmt.Sprintf("a tag can be at most %d characters", MaxTagName)}
+		}
+		if k := asciiLower(t); !seen[k] {
+			seen[k] = true
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// Save replaces a page's notes and tags. If the page is not bookmarked and
+// ends up with no content, it is deleted (deleted == true): such pages are
+// only kept for their content.
+func (s *Store) Save(ctx context.Context, userID, id int64, notes string, tags []string) (deleted bool, err error) {
+	if utf8.RuneCountInString(notes) > MaxNotes {
+		return false, &ValidationError{Msg: fmt.Sprintf("a note can be at most %d characters", MaxNotes)}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(ctx, `UPDATE pages SET notes = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
+		notes, s.now().UTC().Format(time.RFC3339), userID, id)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM page_tags WHERE page_id = ?`, id); err != nil {
+		return false, err
+	}
+	for _, name := range tags {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tags (user_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING`, userID, name); err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO page_tags (page_id, tag_id)
+			SELECT ?, id FROM tags WHERE user_id = ? AND name = ? COLLATE NOCASE`, id, userID, name); err != nil {
+			return false, err
+		}
+	}
+	res, err = tx.ExecContext(ctx, `DELETE FROM pages WHERE id = ? AND bookmarked = 0 AND NOT `+hasContent, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, tx.Commit()
+}

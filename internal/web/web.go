@@ -13,6 +13,7 @@ import (
 
 	"github.com/markblandford/waymark/internal/apikeys"
 	"github.com/markblandford/waymark/internal/auth"
+	"github.com/markblandford/waymark/internal/pages"
 	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 )
@@ -26,6 +27,7 @@ type Deps struct {
 	Users   *users.Store
 	Keys    *apikeys.Store
 	Tree    *tree.Store
+	Pages   *pages.Store
 	WebAuth auth.Authenticator
 	Logger  *slog.Logger
 }
@@ -45,8 +47,9 @@ func New(d Deps) (http.Handler, error) {
 		d.Logger = slog.Default()
 	}
 	tmpl, err := template.New("").Funcs(template.FuncMap{
-		"when":   formatTime,
-		"webURL": isWebURL,
+		"when":    formatTime,
+		"webURL":  isWebURL,
+		"linkify": linkify,
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -55,23 +58,26 @@ func New(d Deps) (http.Handler, error) {
 
 	// Method and wildcard patterns ("POST /devices/{id}/revoke") are built
 	// into http.ServeMux since Go 1.22; no router library is needed.
-	pages := http.NewServeMux()
-	pages.HandleFunc("GET /{$}", s.home) // {$} matches "/" exactly
-	pages.HandleFunc("GET /devices", s.devices)
-	pages.HandleFunc("POST /devices", s.createDevice)
-	pages.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
-	pages.HandleFunc("GET /add", s.addPage)
-	pages.HandleFunc("POST /add", s.addSave)
-	pages.HandleFunc("GET /history", s.history)
-	pages.HandleFunc("GET /history/{version}", s.historyVersion)
-	pages.HandleFunc("POST /history/{version}/restore", s.historyRestore)
-	pages.HandleFunc("GET /history/snapshots/{id}", s.historySnapshot)
-	pages.HandleFunc("POST /history/snapshots/{id}/restore", s.historySnapshotRestore)
+	site := http.NewServeMux()
+	site.HandleFunc("GET /{$}", s.home) // {$} matches "/" exactly
+	site.HandleFunc("GET /devices", s.devices)
+	site.HandleFunc("POST /devices", s.createDevice)
+	site.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
+	site.HandleFunc("GET /pages", s.pagesList)
+	site.HandleFunc("GET /pages/{id}", s.pageView)
+	site.HandleFunc("POST /pages/{id}", s.pageSave)
+	site.HandleFunc("GET /add", s.addPage)
+	site.HandleFunc("POST /add", s.addSave)
+	site.HandleFunc("GET /history", s.history)
+	site.HandleFunc("GET /history/{version}", s.historyVersion)
+	site.HandleFunc("POST /history/{version}/restore", s.historyRestore)
+	site.HandleFunc("GET /history/snapshots/{id}", s.historySnapshot)
+	site.HandleFunc("POST /history/snapshots/{id}/restore", s.historySnapshotRestore)
 
 	admin := auth.RequireAdmin(s.pageError)
-	pages.Handle("GET /admin/users", admin(http.HandlerFunc(s.adminUsers)))
-	pages.Handle("POST /admin/users", admin(http.HandlerFunc(s.adminAddUser)))
-	pages.Handle("POST /admin/users/{id}/{action}", admin(http.HandlerFunc(s.adminUserAction)))
+	site.Handle("GET /admin/users", admin(http.HandlerFunc(s.adminUsers)))
+	site.Handle("POST /admin/users", admin(http.HandlerFunc(s.adminAddUser)))
+	site.Handle("POST /admin/users/{id}/{action}", admin(http.HandlerFunc(s.adminUserAction)))
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/ext/me", s.apiMe)
@@ -87,7 +93,7 @@ func New(d Deps) (http.Handler, error) {
 
 	root := http.NewServeMux()
 	root.Handle("/api/ext/", auth.APIAuth(d.Keys, apiError, d.Logger)(api))
-	root.Handle("/", cop.Handler(auth.WebAuth(d.WebAuth, d.Users, s.pageError, d.Logger)(pages)))
+	root.Handle("/", cop.Handler(auth.WebAuth(d.WebAuth, d.Users, s.pageError, d.Logger)(site)))
 	return securityHeaders(root), nil
 }
 

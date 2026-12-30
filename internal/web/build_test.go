@@ -14,6 +14,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/auth/accesstest"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/pages"
 	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 )
@@ -38,7 +39,7 @@ func TestProd_NoTestUserWithoutJWT(t *testing.T) {
 	srv := accesstest.New(t)
 	v := &auth.Verifier{Issuer: accesstest.Issuer, Audience: accesstest.Audience,
 		Keys: auth.NewKeyCache(srv.CertsURL(), slog.New(slog.NewTextHandler(io.Discard, nil)))}
-	h, err := New(Deps{Users: us, Keys: apikeys.NewStore(d), Tree: tree.NewStore(d), WebAuth: auth.NewWebAuthenticator(v),
+	h, err := New(Deps{Users: us, Keys: apikeys.NewStore(d), Tree: tree.NewStore(d), Pages: pages.NewStore(d), WebAuth: auth.NewWebAuthenticator(v),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

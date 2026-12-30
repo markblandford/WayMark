@@ -18,6 +18,7 @@ import (
 	"github.com/markblandford/waymark/internal/auth"
 	"github.com/markblandford/waymark/internal/auth/accesstest"
 	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/pages"
 	"github.com/markblandford/waymark/internal/tree"
 	"github.com/markblandford/waymark/internal/users"
 )
@@ -51,7 +52,7 @@ func newEnv(t *testing.T) *env {
 	kc := auth.NewKeyCache(e.access.CertsURL(), quiet)
 	v := &auth.Verifier{Issuer: accesstest.Issuer, Audience: accesstest.Audience, Keys: kc}
 
-	e.h, err = New(Deps{Users: e.users, Keys: e.keys, Tree: e.tree, WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet})
+	e.h, err = New(Deps{Users: e.users, Keys: e.keys, Tree: e.tree, Pages: pages.NewStore(d), WebAuth: auth.AccessAuthenticator{Verifier: v}, Logger: quiet})
 	if err != nil {
 		t.Fatal(err)
 	}

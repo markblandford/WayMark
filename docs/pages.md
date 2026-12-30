@@ -1,0 +1,50 @@
+# Pages
+
+Every web address you have bookmarked has a **page** in WayMark. That's where WayMark keeps what browsers don't: **notes** and **tags** now, with screenshots, highlights and search to come. A page belongs to the *address*, not to a bookmark, so:
+- **The same address bookmarked in two folders is one page.** Its view lists both folders.
+- **Moving a bookmark** doesn't change its page.
+- **Restoring an old version** in History never changes notes or tags.
+
+Open **Pages** in the web view to see them.
+
+## Which bookmarks have pages
+
+Only ordinary web addresses (`http://` and `https://`) have pages. Bookmarklets, Firefox smart bookmarks (`place:`), browser-internal pages and files don't.
+
+Addresses are compared after a light **normalisation**, so trivially different spellings share a page:
+- The scheme and host are lowercased: `HTTPS://Go.Dev` is `https://go.dev`.
+- Default ports are dropped: `:443` for https, `:80` for http.
+- An empty path becomes `/`: `https://go.dev` is `https://go.dev/`.
+- Known tracking parameters are removed: `utm_*`, `fbclid`, `gclid`, `msclkid` and similar.
+
+Everything else is kept, because it can mean a different page:
+- `#fragments`;
+- other query parameters and their order;
+- a trailing `/` on a longer path;
+- `www.`;
+- `http` versus `https`.
+
+Each page shows its **domain**: the registrable domain, such as `go.dev` for `pkg.go.dev`, or `bbc.co.uk` for `www.bbc.co.uk`. Where it differs, it also shows the exact host.
+
+## Notes
+
+Notes are **plain text**, up to 100,000 characters:
+- **Line breaks are kept,** and text is shown exactly as typed. You can write Markdown, such as `**bold**` or lists, but it isn't formatted.
+- **Web addresses** (`https://…`, `http://…`) become links.
+
+## Tags
+
+Enter tags separated by commas, for example `go, reading list, work`:
+- Tags are flat: no hierarchy.
+- They're matched **ignoring case**: `Go` and `go` are the same tag. A tag keeps the spelling you first used. Case is only folded for the letters A–Z, so `Ä` and `ä` remain different tags.
+- Spaces around tags are ignored, and each tag can be up to 100 characters.
+
+On **Pages**, select a tag to list only the pages with it.
+
+## When a bookmark is removed
+
+A page whose address is no longer bookmarked anywhere is:
+- **kept if it has notes or tags**, shown as *not bookmarked*. Use the **Not bookmarked** filter to find them. Bookmark the address again, or restore a version that has it, and the page is bookmarked again with its notes and tags intact.
+- **removed otherwise.** There's nothing on it to keep.
+
+If you clear the last note and tag from a page that isn't bookmarked, it's removed straight away.

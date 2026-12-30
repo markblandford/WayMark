@@ -1,0 +1,33 @@
+{{template "head" .}}
+<h1>Pages</h1>
+<p>Every web address you have bookmarked has a page, where you can keep notes and tags. A page stays here after its bookmark is removed only if it has notes or tags.</p>
+
+{{if .Data.Deleted}}<p class="notice" role="status">That page had no notes or tags left and is no longer bookmarked, so it was removed.</p>{{end}}
+
+<p class="filters">
+  {{if or .Data.Tag .Data.NotBookmarked}}<a href="/pages">All pages</a> ·{{end}}
+  <a href="/pages?bookmarked=no"{{if .Data.NotBookmarked}} aria-current="page"{{end}}>Not bookmarked</a>
+  {{if .Data.Tags}} · Tags:
+    {{range .Data.Tags}}<a href="/pages?tag={{.}}"{{if eq . $.Data.Tag}} aria-current="page"{{end}}>{{.}}</a> {{end}}
+  {{end}}
+</p>
+{{with .Data.Tag}}<p>Showing pages tagged <strong>{{.}}</strong>.</p>{{end}}
+
+{{if .Data.Pages}}
+<table id="pages">
+  <thead><tr><th>Title</th><th>Domain</th><th>Tags</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Pages}}
+    <tr>
+      <td><a href="/pages/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.Key}}{{end}}</a></td>
+      <td>{{.Domain}}</td>
+      <td>{{range $i, $t := .Tags}}{{if $i}}, {{end}}{{$t}}{{end}}</td>
+      <td>{{if not .Bookmarked}}<em>not bookmarked</em>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No pages{{if or .Data.Tag .Data.NotBookmarked}} match{{else}} yet: they appear once a browser syncs its bookmarks{{end}}.</p>
+{{end}}
+{{template "foot" .}}

@@ -1,0 +1,293 @@
+package pages
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/markblandford/waymark/internal/db"
+	"github.com/markblandford/waymark/internal/users"
+)
+
+type fx struct {
+	t      *testing.T
+	db     *sql.DB
+	store  *Store
+	userID int64
+	other  int64
+}
+
+func newFx(t *testing.T) *fx {
+	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	us := users.NewStore(d)
+	a, _ := us.Create(ctx, "a@example.com")
+	b, _ := us.Create(ctx, "b@example.com")
+	return &fx{t: t, db: d, store: NewStore(d), userID: a.ID, other: b.ID}
+}
+
+func (f *fx) sync(userID int64, bms ...Bookmark) {
+	f.t.Helper()
+	tx, err := f.db.Begin()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := SyncTx(context.Background(), tx, userID, bms, time.Now()); err != nil {
+		tx.Rollback()
+		f.t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fx) list(filter Filter) []Page {
+	f.t.Helper()
+	l, err := f.store.List(context.Background(), f.userID, filter)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return l
+}
+
+func (f *fx) byKey(key string) (Page, bool) {
+	for _, p := range f.list(Filter{}) {
+		if p.Key == key {
+			full, _ := f.store.Get(context.Background(), f.userID, p.ID)
+			return full, true
+		}
+	}
+	return Page{}, false
+}
+
+func bm(url, title string, path ...string) Bookmark {
+	return Bookmark{URL: url, Title: title, Path: path}
+}
+
+func TestSync_OnePagePerKey(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.sync(f.userID,
+		bm("https://go.dev/", "Go", "Toolbar", "Work"),
+		bm("HTTPS://GO.DEV:443?utm_source=x", "Go again", "Other bookmarks"),
+		bm("https://pkg.go.dev/net/http", "net/http", "Toolbar"),
+	)
+	l := f.list(Filter{})
+	if len(l) != 2 {
+		t.Fatalf("%d pages: %+v", len(l), l)
+	}
+	p, ok := f.byKey("https://go.dev/")
+	if !ok || p.Title != "Go" || !p.Bookmarked || p.Domain != "go.dev" || p.Host != "go.dev" {
+		t.Fatalf("page: %+v", p)
+	}
+	if !reflect.DeepEqual(p.Locations, []string{"Toolbar › Work", "Other bookmarks"}) {
+		t.Errorf("locations %q", p.Locations)
+	}
+	p2, _ := f.byKey("https://pkg.go.dev/net/http")
+	if p2.Domain != "go.dev" || p2.Host != "pkg.go.dev" {
+		t.Errorf("domains %+v", p2)
+	}
+	var rv int
+	f.db.QueryRow(`SELECT rule_version FROM pages LIMIT 1`).Scan(&rv)
+	if rv != RuleVersion {
+		t.Errorf("rule version %d", rv)
+	}
+}
+
+func TestSync_NonHTTPIgnored(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.sync(f.userID, bm("javascript:alert(1)", "bm"), bm("place:x", "q"), bm("about:blank#waymark-separator", "──"))
+	if l := f.list(Filter{}); len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
+}
+
+func TestSync_EmptyPageDeletedWhenUnbookmarked(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"), bm("https://b.example/", "B"))
+	f.sync(f.userID, bm("https://b.example/", "B"))
+	if _, ok := f.byKey("https://a.example/"); ok {
+		t.Error("empty page kept")
+	}
+}
+
+func TestSync_PageWithContentKept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A", "Toolbar"), bm("https://t.example/", "T", "Toolbar"))
+	a, _ := f.byKey("https://a.example/")
+	tagged, _ := f.byKey("https://t.example/")
+	f.store.Save(ctx, f.userID, a.ID, "remember this", nil)
+	f.store.Save(ctx, f.userID, tagged.ID, "", []string{"Go"})
+
+	f.sync(f.userID) // both bookmarks removed
+	gone, ok := f.byKey("https://a.example/")
+	if !ok || gone.Bookmarked || gone.Notes != "remember this" || len(gone.Locations) != 0 {
+		t.Fatalf("kept page: %+v ok=%v", gone, ok)
+	}
+	if tg, ok := f.byKey("https://t.example/"); !ok || tg.Bookmarked {
+		t.Fatalf("tag-only page: %+v ok=%v", tg, ok)
+	}
+	if l := f.list(Filter{NotBookmarked: true}); len(l) != 2 {
+		t.Errorf("not-bookmarked filter: %d", len(l))
+	}
+
+	f.sync(f.userID, bm("https://a.example/", "A", "Other bookmarks")) // bookmarked again
+	back, _ := f.byKey("https://a.example/")
+	if !back.Bookmarked || back.ID != a.ID || back.Notes != "remember this" || !reflect.DeepEqual(back.Locations, []string{"Other bookmarks"}) {
+		t.Fatalf("back: %+v", back)
+	}
+}
+
+func TestSync_5000BookmarksFast(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	var bms []Bookmark
+	for i := range 5000 {
+		bms = append(bms, bm(fmt.Sprintf("https://site%d.example/page/%d", i%300, i), fmt.Sprintf("Page %d", i), "Other bookmarks", fmt.Sprintf("F%d", i%100)))
+	}
+	start := time.Now()
+	f.sync(f.userID, bms...)
+	first := time.Since(start)
+	start = time.Now()
+	f.sync(f.userID, bms[:4900]...) // a later version with 100 removed
+	second := time.Since(start)
+	if !raceEnabled && (first > time.Second || second > time.Second) {
+		t.Errorf("sync took %v and %v, want < 1s each", first, second)
+	}
+	if n := len(f.list(Filter{})); n != 4900 {
+		t.Errorf("%d pages", n)
+	}
+}
+
+func TestParseTags(t *testing.T) {
+	t.Parallel()
+	got, err := ParseTags(" Go, learning ,go,, Reading ,  two   words ")
+	if err != nil || !reflect.DeepEqual(got, []string{"Go", "learning", "Reading", "two words"}) {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, _ := ParseTags(""); len(got) != 0 {
+		t.Errorf("empty: %q", got)
+	}
+	var ve *ValidationError
+	if _, err := ParseTags(strings.Repeat("x", MaxTagName+1)); !errors.As(err, &ve) {
+		t.Errorf("long tag: %v", err)
+	}
+}
+
+func TestSetTags_CaseInsensitiveDisplayFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"), bm("https://b.example/", "B"))
+	a, _ := f.byKey("https://a.example/")
+	b, _ := f.byKey("https://b.example/")
+	f.store.Save(ctx, f.userID, a.ID, "", []string{"Go"})
+	f.store.Save(ctx, f.userID, b.ID, "", []string{"go", "GO"})
+	b, _ = f.byKey("https://b.example/")
+	if !reflect.DeepEqual(b.Tags, []string{"Go"}) {
+		t.Errorf("tags %q", b.Tags)
+	}
+	if tags, _ := f.store.Tags(ctx, f.userID); !reflect.DeepEqual(tags, []string{"Go"}) {
+		t.Errorf("user tags %q", tags)
+	}
+	if l := f.list(Filter{Tag: "gO"}); len(l) != 2 {
+		t.Errorf("filter: %d", len(l))
+	}
+}
+
+func TestSetNotes_TooLong(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"))
+	a, _ := f.byKey("https://a.example/")
+	f.store.Save(ctx, f.userID, a.ID, "kept", nil)
+	_, err := f.store.Save(ctx, f.userID, a.ID, strings.Repeat("é", MaxNotes+1), nil)
+	var ve *ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("got %v", err)
+	}
+	if p, _ := f.byKey("https://a.example/"); p.Notes != "kept" {
+		t.Errorf("note changed: %q", p.Notes)
+	}
+}
+
+func TestSave_EmptyUnbookmarkedPageDeleted(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"))
+	a, _ := f.byKey("https://a.example/")
+	f.store.Save(ctx, f.userID, a.ID, "note", []string{"x"})
+	f.sync(f.userID)
+	deleted, err := f.store.Save(ctx, f.userID, a.ID, "", nil)
+	if err != nil || !deleted {
+		t.Fatalf("deleted=%v err=%v", deleted, err)
+	}
+	if _, ok := f.byKey("https://a.example/"); ok {
+		t.Error("page still there")
+	}
+	// A bookmarked page is never deleted for being empty.
+	f.sync(f.userID, bm("https://b.example/", "B"))
+	b, _ := f.byKey("https://b.example/")
+	if deleted, _ := f.store.Save(ctx, f.userID, b.ID, "", nil); deleted {
+		t.Error("bookmarked page deleted")
+	}
+}
+
+func TestList_Filters(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://z.example/", "zebra"), bm("https://a.example/", "Apple"), bm("https://m.example/", "mango"))
+	l := f.list(Filter{})
+	titles := []string{l[0].Title, l[1].Title, l[2].Title}
+	if !reflect.DeepEqual(titles, []string{"Apple", "mango", "zebra"}) {
+		t.Errorf("order %q", titles)
+	}
+	m, _ := f.byKey("https://m.example/")
+	f.store.Save(ctx, f.userID, m.ID, "", []string{"Fruit"})
+	if l := f.list(Filter{Tag: "fruit"}); len(l) != 1 || l[0].Title != "mango" || !reflect.DeepEqual(l[0].Tags, []string{"Fruit"}) {
+		t.Errorf("tag filter %+v", l)
+	}
+	if l := f.list(Filter{NotBookmarked: true}); len(l) != 0 {
+		t.Errorf("not bookmarked %+v", l)
+	}
+}
+
+func TestPages_OwnerScoped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://go.dev/", "Go"))
+	f.sync(f.other, bm("https://go.dev/", "Go for B"))
+	a, _ := f.byKey("https://go.dev/")
+	if _, err := f.store.Get(ctx, f.other, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("get: %v", err)
+	}
+	if _, err := f.store.Save(ctx, f.other, a.ID, "hijack", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("save: %v", err)
+	}
+	if p, _ := f.byKey("https://go.dev/"); p.Notes != "" || p.Title != "Go" {
+		t.Errorf("A's page changed: %+v", p)
+	}
+	lb, _ := f.store.List(ctx, f.other, Filter{})
+	if len(lb) != 1 || lb[0].ID == a.ID {
+		t.Errorf("B's pages: %+v", lb)
+	}
+}

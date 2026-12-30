@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/markblandford/waymark/internal/pages"
 	"io"
 	"time"
 )
@@ -173,6 +174,10 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), orNullText(string(o.inbox)), h, bm, folders, gz)
 	if err != nil {
 		return 0, false, err
+	}
+	// Pages always match the current version: same transaction.
+	if err := pages.SyncTx(ctx, tx, userID, roots.Bookmarks(), s.now()); err != nil {
+		return 0, false, fmt.Errorf("sync pages: %w", err)
 	}
 	return next, true, nil
 }

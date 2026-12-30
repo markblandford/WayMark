@@ -46,9 +46,12 @@ context: |
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
     API saves; details in specs/tree-inbox). Every other tree change comes from a device or a restore.
 
-  Pages, labels, search:
+  Pages, labels, search (details in specs/pages; labels, search and capture not built yet):
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
     separate from the tree and not versioned. Reverting the tree never changes them.
+  - Pages follow the current tree in the same transaction as every version write. A page without
+    bookmarks is kept only while it has content; "content" is defined in one place (pages.hasContent),
+    and every new kind of page content (screenshots, highlights, captured text) must be added to it.
   - URL normalisation is conservative: lowercase scheme/host, drop default port, empty path -> "/",
     strip known tracking params. Keep fragments, http vs https and everything else. Store the rule version with each key.
   - Store exact host and registrable domain (Public Suffix List); list by registrable domain.

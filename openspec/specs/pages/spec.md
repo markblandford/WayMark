@@ -1,0 +1,102 @@
+# pages Specification
+
+## Purpose
+
+Gives every bookmarked web address a page that holds what native bookmarks lack, starting with notes and tags, independent of where or how many times it is bookmarked.
+
+## Requirements
+
+### Requirement: Pages from bookmarks
+Every bookmark with an `http:` or `https:` URL in the user's current tree SHALL have a page, with one page per normalised URL however many times it is bookmarked. Bookmarks with other schemes SHALL NOT have pages. A page's title SHALL be the title of its first bookmark in tree order.
+
+#### Scenario: Same page in two folders
+- **GIVEN** `https://go.dev/` is bookmarked in Toolbar › Work and in Other bookmarks
+- **WHEN** the user opens Pages
+- **THEN** there is exactly one page for it, and its view lists both folders
+
+#### Scenario: Bookmarklet has no page
+- **WHEN** the tree contains a `javascript:` bookmark
+- **THEN** no page is created for it
+
+### Requirement: URL normalisation
+A page's key SHALL be its URL with the scheme and host lowercased, default ports removed, an empty path replaced by `/`, and known tracking parameters (such as `utm_*`, `fbclid`, `gclid`) removed. Everything else, including the fragment, the remaining query parameters and their order, and http versus https, SHALL be kept. Each page SHALL record the version of these rules that produced its key.
+
+#### Scenario: Variants of one address share a page
+- **GIVEN** bookmarks for `HTTPS://Go.dev:443?utm_source=x` and `https://go.dev/`
+- **WHEN** pages are built
+- **THEN** both belong to one page whose key is `https://go.dev/`
+
+#### Scenario: Different pages stay different
+- **GIVEN** bookmarks for `http://go.dev/`, `https://go.dev/#tour` and `https://go.dev/?q=1`
+- **WHEN** pages are built
+- **THEN** each has its own page
+
+### Requirement: Domains
+Each page SHALL record its exact host and its registrable domain according to the Public Suffix List. For an IP address or a single-label host such as `localhost`, the registrable domain SHALL be the host itself.
+
+#### Scenario: Subdomain and public suffix
+- **WHEN** pages are built for `https://pkg.go.dev/net/http` and `https://user.github.io/x`
+- **THEN** their registrable domains are `go.dev` and `user.github.io`, and their hosts are `pkg.go.dev` and `user.github.io`
+
+### Requirement: Pages follow the current tree
+Every new version of the tree (from a push, a restore, a snapshot restore or an Inbox save) SHALL update the user's pages in the same transaction, so pages always match the current version. Pages SHALL be built once at startup for users who have versions but no pages yet.
+
+#### Scenario: New bookmark
+- **WHEN** a device pushes a version that adds a bookmark for a new address
+- **THEN** a page for it exists as soon as the push succeeds
+
+#### Scenario: Existing data after upgrading
+- **GIVEN** a user with tree versions from before pages existed
+- **WHEN** the server starts
+- **THEN** that user has a page for every http(s) address in their current version
+
+### Requirement: Pages without bookmarks keep only content
+When a page's URL is no longer in the current tree, the page SHALL be kept and marked not bookmarked if it has content (notes or tags), and SHALL be deleted otherwise. When the URL is bookmarked again, the kept page SHALL be marked bookmarked again with its content unchanged.
+
+#### Scenario: Annotated page survives removal and return
+- **GIVEN** a page with a note
+- **WHEN** its bookmark is removed, and a later version (for example a restore) bookmarks it again
+- **THEN** the page was kept as not bookmarked in between, and afterwards is bookmarked with the same note
+
+#### Scenario: Empty page is removed
+- **GIVEN** a page with no notes or tags
+- **WHEN** its bookmark is removed
+- **THEN** the page no longer exists
+
+### Requirement: Notes
+A user SHALL be able to write a plain-text note on a page, up to 100,000 characters. Notes SHALL be shown exactly as typed, with line breaks kept and Markdown syntax not rendered, and `http`/`https` web addresses in them SHALL be shown as links. Everything else SHALL be shown as text, never as HTML.
+
+#### Scenario: Note with a link and Markdown
+- **WHEN** the user saves the note `**Read** https://go.dev/doc <b>x</b>`
+- **THEN** the page shows `**Read**` and `<b>x</b>` as typed, and the address as a link
+
+#### Scenario: Note too long
+- **WHEN** the user saves a note longer than 100,000 characters
+- **THEN** it is refused with a message and the previous note is unchanged
+
+### Requirement: Tags
+A user SHALL be able to give a page any number of flat tags, entered as a comma-separated list. Tags SHALL be trimmed, empty ones ignored, each at most 100 characters, and matched ignoring case, so a page cannot have the same tag twice. A tag SHALL be displayed as it was first typed for that user.
+
+#### Scenario: Tags entered with mixed case and spaces
+- **WHEN** the user saves the tags ` Go, learning ,go,, Reading `
+- **THEN** the page has the tags "Go", "learning" and "Reading"
+
+### Requirement: Pages list and filters
+The web view SHALL list the user's pages by title, showing each page's domain, tags and whether it is bookmarked, and SHALL filter the list by one tag (ignoring case) and by "not bookmarked".
+
+#### Scenario: Filter by tag
+- **GIVEN** pages tagged "Go" and pages without that tag
+- **WHEN** the user filters by tag `go`
+- **THEN** only the pages tagged "Go" are listed
+
+#### Scenario: Filter not bookmarked
+- **WHEN** the user filters by "not bookmarked"
+- **THEN** only kept pages whose URL is not in the current tree are listed
+
+### Requirement: Pages are scoped to their owner
+Users SHALL only see and edit their own pages, notes and tags. Two users bookmarking the same address SHALL have separate pages.
+
+#### Scenario: Another user's page
+- **GIVEN** user A has a page
+- **WHEN** user B requests to view it or save notes or tags on it
+- **THEN** the system responds 404 and A's page is unchanged
