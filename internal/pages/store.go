@@ -83,12 +83,38 @@ type Filter struct {
 	Tag           string   // matched ignoring case; "" for any
 	Domain        string   // registrable domain
 	NotBookmarked bool
+	Query         string // search words (see ParseQuery); used by Search, ignored by List
 }
 
 // List returns the user's pages sorted by title (then URL), with their tags.
 func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error) {
-	q := `SELECT ` + pageCols + pageFrom + ` WHERE p.user_id = ?`
-	args := []any{userID}
+	cond, args := filterSQL(f)
+	q := `SELECT ` + pageCols + pageFrom + ` WHERE p.user_id = ?` + cond + ` ORDER BY p.title COLLATE NOCASE, p.url_key`
+	rows, err := s.db.QueryContext(ctx, q, append([]any{userID}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Page
+	for rows.Next() {
+		p, err := scanPage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.addTagsAndLabels(ctx, userID, out)
+}
+
+// filterSQL returns the conditions (each starting with " AND") and
+// arguments for a filter's label, tag, domain and not-bookmarked parts.
+// The search query is handled by Search.
+func filterSQL(f Filter) (string, []any) {
+	var q string
+	var args []any
 	if f.NotBookmarked {
 		q += ` AND p.bookmarked = 0`
 	}
@@ -109,44 +135,34 @@ func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error
 		                   WHERE pt.page_id = p.id AND t.name = ? COLLATE NOCASE)`
 		args = append(args, f.Tag)
 	}
-	q += ` ORDER BY p.title COLLATE NOCASE, p.url_key`
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Page
-	index := map[int64]int{}
-	for rows.Next() {
-		p, err := scanPage(rows)
-		if err != nil {
-			return nil, err
-		}
-		index[p.ID] = len(out)
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return q, args
+}
+
+// addTagsAndLabels fills in Tags and Labels for listed pages.
+func (s *Store) addTagsAndLabels(ctx context.Context, userID int64, ps []Page) error {
+	index := make(map[int64]int, len(ps))
+	for i, p := range ps {
+		index[p.ID] = i
 	}
 	tags, err := s.tagsByPage(ctx, userID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for id, ts := range tags {
 		if i, ok := index[id]; ok {
-			out[i].Tags = ts
+			ps[i].Tags = ts
 		}
 	}
 	labels, err := s.labelsByPage(ctx, userID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for id, ls := range labels {
 		if i, ok := index[id]; ok {
-			out[i].Labels = ls
+			ps[i].Labels = ls
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // labelsByPage returns each page's distinct labels in tree order.
@@ -177,11 +193,13 @@ func (s *Store) labelsByPage(ctx context.Context, userID int64) (map[int64][][]s
 	return out, rows.Err()
 }
 
-func scanPage(sc interface{ Scan(...any) error }) (Page, error) {
+// scanPage reads pageCols, then any extra columns into extra.
+func scanPage(sc interface{ Scan(...any) error }, extra ...any) (Page, error) {
 	var p Page
 	var updated, fetched string
-	if err := sc.Scan(&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
-		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon); err != nil {
+	dest := append([]any{&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon}, extra...)
+	if err := sc.Scan(dest...); err != nil {
 		return Page{}, err
 	}
 	p.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
@@ -335,5 +353,10 @@ func (s *Store) Save(ctx context.Context, userID, id int64, notes string, tags [
 		return false, err
 	}
 	n, _ := res.RowsAffected()
+	if n == 0 {
+		if _, err := indexPages(ctx, tx, userID, id); err != nil {
+			return false, err
+		}
+	}
 	return n > 0, tx.Commit()
 }

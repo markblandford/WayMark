@@ -68,14 +68,32 @@ func (s *Store) RecordFetch(ctx context.Context, pageID int64, o Outcome, now ti
 	if !o.NextAt.IsZero() {
 		next = o.NextAt.UTC().Format(time.RFC3339)
 	}
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO page_fetch (page_id, status, attempts, next_at, fetched_at, title, description, error)
 		SELECT id, ?, ?, ?, ?, ?, ?, ? FROM pages WHERE id = ?
 		ON CONFLICT (page_id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
 			next_at = excluded.next_at, fetched_at = excluded.fetched_at, title = excluded.title,
 			description = excluded.description, error = excluded.error`,
 		o.Status, o.Attempts, next, now.UTC().Format(time.RFC3339), o.Title, o.Description, o.Error, pageID)
-	return err
+	if err != nil {
+		return err
+	}
+	var userID int64
+	switch err := tx.QueryRowContext(ctx, `SELECT user_id FROM pages WHERE id = ?`, pageID).Scan(&userID); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil // deleted meanwhile
+	case err != nil:
+		return err
+	}
+	if _, err := indexPages(ctx, tx, userID, pageID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // HasIcon reports whether the user already has an icon for host.

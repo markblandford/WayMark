@@ -182,3 +182,23 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/js
   -d '{"url":"https://go.dev/blog"}' $WM/api/ext/inbox
 # {"added":false,"reason":"already-in-inbox","version":2}
 ```
+
+## Search: `GET /api/ext/search`
+
+Returns the key owner's pages that match a search, most relevant first. It uses the same syntax and ranking as the search box (see [search.md](search.md)).
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/search?q=go+blog&limit=5"
+# {"results":[{"id":2,"url":"https://go.dev/blog","title":"Go blog","domain":"go.dev","description":"","bookmarked":true}]}
+```
+
+- **`q`** is the search, URL-encoded. An empty search, or one with no words, returns `{"results":[]}`.
+- **`limit`** is optional: from 1 to 100, 20 by default.
+- **`title`** is the title WayMark shows for the page: the bookmark's, or the fetched title when the bookmark has none (see [fetching.md](fetching.md)). Results have no highlighting.
+- **`id`** is the page's id: its WayMark view is at `/pages/{id}`.
+
+| Response | Meaning |
+|---|---|
+| `200 {"results":[...]}` | The matches, possibly none |
+| `400 {"error":"limit must be a whole number from 1 to 100"}` | Bad `limit` |
+| `401` | The key isn't accepted |

@@ -1,11 +1,11 @@
 # Pages
 
-Every web address you have bookmarked has a **page** in WayMark. That's where WayMark keeps what browsers don't: **notes** and **tags** now, with screenshots, highlights and search to come. A page belongs to the *address*, not to a bookmark, so:
+Every web address you have bookmarked has a **page** in WayMark. That's where WayMark keeps what browsers don't: **notes** and **tags** now, with screenshots and highlights to come. All of it is searchable (see [search.md](search.md)). A page belongs to the *address*, not to a bookmark, so:
 - **The same address bookmarked in two folders is one page.** Its view lists both folders.
 - **Moving a bookmark** doesn't change its page.
 - **Restoring an old version** in History never changes notes or tags.
 
-Open **Pages** in the web view to see them. The sidebar lets you filter by **label** (your bookmark folders), tag and domain, and the filters combine (see [labels.md](labels.md)).
+Open **Pages** in the web view to see them. The sidebar lets you filter by **label** (your bookmark folders), tag and domain, and the filters combine (see [labels.md](labels.md)). The **search box** in the navigation bar finds pages by their titles, address, notes, tags, labels and fetched description, and combines with the same filters (see [search.md](search.md)).
 
 ## Which bookmarks have pages
 

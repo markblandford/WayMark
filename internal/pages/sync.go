@@ -142,6 +142,9 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 			return err
 		}
 	}
+	if _, err := indexPages(ctx, tx, userID); err != nil { // labels and titles may have changed anywhere
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO page_sync (user_id, format) VALUES (?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET format = excluded.format`, userID, SyncFormat)
 	return err

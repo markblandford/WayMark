@@ -44,7 +44,7 @@ type navLink struct {
 }
 
 type pagesData struct {
-	Pages   []pages.Page
+	Pages   []pages.Result
 	Labels  []navLink
 	Tags    []navLink
 	Filter  pages.Filter
@@ -66,6 +66,7 @@ func filterFromQuery(q url.Values) pages.Filter {
 		Tag:           strings.TrimSpace(q.Get("tag")),
 		Domain:        strings.TrimSpace(q.Get("domain")),
 		NotBookmarked: q.Get("bookmarked") == "no",
+		Query:         strings.TrimSpace(q.Get("q")),
 	}
 }
 
@@ -111,7 +112,10 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 	f := filterFromQuery(q)
 	userID := currentUser(r).ID
 	ctx := r.Context()
-	list, err := s.Pages.List(ctx, userID, f)
+	if pages.ParseQuery(f.Query).Empty() {
+		f.Query = "" // nothing searchable: no search, no chip
+	}
+	list, err := s.Pages.Search(ctx, userID, f, 0)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -127,6 +131,9 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var chips []chip
+	if f.Query != "" {
+		chips = append(chips, chip{"Search: \u201c" + f.Query + "\u201d", pagesHref(q, "q")})
+	}
 	if len(f.Label) > 0 {
 		chips = append(chips, chip{"Label: " + strings.Join(f.Label, pages.PathSeparator), pagesHref(q, "label")})
 	}

@@ -166,8 +166,10 @@ func TestSync_5000BookmarksFast(t *testing.T) {
 	start = time.Now()
 	f.sync(f.userID, bms[:4900]...) // a later version with 100 removed
 	second := time.Since(start)
-	if !raceEnabled && (first > time.Second || second > time.Second) {
-		t.Errorf("sync took %v and %v, want < 1s each", first, second)
+	// The first sync imports 5,000 new pages, building their search rows too
+	// (a one-off); later syncs only rewrite what changed.
+	if !raceEnabled && (first > 2*time.Second || second > time.Second) {
+		t.Errorf("sync took %v and %v, want < 2s and < 1s", first, second)
 	}
 	if n := len(f.list(Filter{})); n != 4900 {
 		t.Errorf("%d pages", n)

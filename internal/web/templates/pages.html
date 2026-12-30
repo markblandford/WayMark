@@ -42,8 +42,9 @@
   <tbody>
   {{range .Data.Pages}}
     <tr>
-      <td>{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}<a href="/pages/{{.ID}}">{{.DisplayTitle}}</a>
-        {{with .Description}}<br><small class="desc">{{.}}</small>{{end}}</td>
+      <td>{{if .HasIcon}}<img class="icon" src="/icons/{{.Host}}" width="16" height="16" alt=""> {{end}}<a href="/pages/{{.ID}}">{{.Match.Title}}</a>
+        {{if .Description}}<br><small class="desc">{{.Match.Description}}</small>{{end}}
+        {{with .Match.Snippet}}<br><small class="snippet">{{.Field}}: {{.HTML}}</small>{{end}}</td>
       <td>{{.Domain}}</td>
       <td>{{range $i, $l := .Labels}}{{if $i}}; {{end}}{{labelPath $l}}{{end}}</td>
       <td>{{range $i, $t := .Tags}}{{if $i}}, {{end}}{{$t}}{{end}}</td>
@@ -53,7 +54,7 @@
   </tbody>
 </table>
 {{else}}
-<p>No pages{{if .Data.Chips}} match these filters{{else}} yet: they appear once a browser syncs its bookmarks{{end}}.</p>
+<p>No pages{{if .Data.Filter.Query}} match this search{{if gt (len .Data.Chips) 1}} and these filters{{end}}{{else if .Data.Chips}} match these filters{{else}} yet: they appear once a browser syncs its bookmarks{{end}}.</p>
 {{end}}
 </section>
 </div>

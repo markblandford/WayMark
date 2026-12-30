@@ -67,6 +67,9 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	if err := treeStore.BackfillPages(ctx); err != nil {
 		return err
 	}
+	if err := pages.ReconcileSearch(ctx, d, logger); err != nil {
+		return err
+	}
 	pageStore := pages.NewStore(d)
 
 	// The page fetcher reads titles, descriptions and favicons in the

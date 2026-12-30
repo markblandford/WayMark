@@ -22,6 +22,9 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
+//go:embed static
+var staticFS embed.FS
+
 // Deps are what the web layer needs. Passing dependencies explicitly in a
 // struct (rather than using package-level globals) keeps handlers testable.
 type Deps struct {
@@ -69,6 +72,7 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("POST /devices", s.createDevice)
 	site.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
 	site.HandleFunc("GET /pages", s.pagesList)
+	site.HandleFunc("GET /static/search.js", serveStatic("static/search.js", "text/javascript; charset=utf-8"))
 	site.HandleFunc("GET /domains", s.domains)
 	site.HandleFunc("GET /browse", s.browse)
 	site.HandleFunc("GET /browse/{path...}", s.browse)
@@ -95,6 +99,7 @@ func New(d Deps) (http.Handler, error) {
 	api.HandleFunc("PUT /api/ext/tree", s.apiTreePut)
 	api.HandleFunc("POST /api/ext/snapshots", s.apiSnapshotPost)
 	api.HandleFunc("POST /api/ext/inbox", s.apiInboxPost)
+	api.HandleFunc("GET /api/ext/search", s.apiSearch)
 
 	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the
 	// browser marks as cross-site (Sec-Fetch-Site / Origin), which stops other
@@ -121,9 +126,33 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // page is the data every template receives.
 type page struct {
-	Title string
-	User  users.User
-	Data  any
+	Title  string
+	User   users.User
+	Data   any
+	Search searchBox
+}
+
+// searchBox is the nav search form's state. On the Pages list it shows the
+// current query and carries the other filters, so a new search keeps them.
+type searchBox struct {
+	Query  string
+	Hidden []hiddenField
+}
+
+type hiddenField struct{ Name, Value string }
+
+func searchBoxFor(r *http.Request) searchBox {
+	if r.URL.Path != "/pages" {
+		return searchBox{}
+	}
+	q := r.URL.Query()
+	b := searchBox{Query: q.Get("q")}
+	for _, name := range []string{"label", "tag", "domain", "bookmarked"} {
+		for _, v := range q[name] {
+			b.Hidden = append(b.Hidden, hiddenField{name, v})
+		}
+	}
+	return b
 }
 
 // render executes a template into a buffer first, so a template error becomes
@@ -131,7 +160,7 @@ type page struct {
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	u, _ := auth.UserFrom(r.Context())
 	var buf bytes.Buffer
-	if err := s.tmpl.ExecuteTemplate(&buf, name, page{Title: title, User: u, Data: data}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(&buf, name, page{Title: title, User: u, Data: data, Search: searchBoxFor(r)}); err != nil {
 		s.Logger.Error("render template", "template", name, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -182,4 +211,17 @@ func formatTime(t time.Time) string {
 
 func (s *server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "home.html", "WayMark", nil)
+}
+
+// serveStatic serves one embedded file.
+func serveStatic(name, contentType string) http.HandlerFunc {
+	data, err := staticFS.ReadFile(name)
+	if err != nil {
+		panic(err) // embedded at build time; missing means a broken build
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		w.Write(data)
+	}
 }
