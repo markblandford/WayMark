@@ -51,7 +51,7 @@ Every new version of the tree (from a push, a restore, a snapshot restore or an 
 - **THEN** that user has a page for every http(s) address in their current version
 
 ### Requirement: Pages without bookmarks keep only content
-When a page's URL is no longer in the current tree, the page SHALL be kept and marked not bookmarked if it has content (notes or tags), and SHALL be deleted otherwise. When the URL is bookmarked again, the kept page SHALL be marked bookmarked again with its content unchanged.
+When a page's URL is no longer in the current tree, the page SHALL be kept and marked not bookmarked if it has content the user added (notes or tags), and SHALL be deleted otherwise. Fetched details (title, description, favicon) SHALL NOT count as content and SHALL be deleted with the page. When the URL is bookmarked again, the kept page SHALL be marked bookmarked again with its content unchanged.
 
 #### Scenario: Annotated page survives removal and return
 - **GIVEN** a page with a note
@@ -62,6 +62,11 @@ When a page's URL is no longer in the current tree, the page SHALL be kept and m
 - **GIVEN** a page with no notes or tags
 - **WHEN** its bookmark is removed
 - **THEN** the page no longer exists
+
+#### Scenario: Fetched details do not keep a page
+- **GIVEN** a page with a fetched title and description but no notes or tags
+- **WHEN** its bookmark is removed
+- **THEN** the page and its fetched details no longer exist
 
 ### Requirement: Notes
 A user SHALL be able to write a plain-text note on a page, up to 100,000 characters. Notes SHALL be shown exactly as typed, with line breaks kept and Markdown syntax not rendered, and `http`/`https` web addresses in them SHALL be shown as links. Everything else SHALL be shown as text, never as HTML.

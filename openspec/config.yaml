@@ -46,7 +46,7 @@ context: |
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
     API saves; details in specs/tree-inbox). Every other tree change comes from a device or a restore.
 
-  Pages, labels, search (details in specs/pages, specs/labels; search and capture not built yet):
+  Pages, labels, search (details in specs/pages, specs/labels, specs/page-fetch; search and capture not built yet):
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
     separate from the tree and not versioned. Reverting the tree never changes them.
   - Pages follow the current tree in the same transaction as every version write. A page without
@@ -62,9 +62,13 @@ context: |
   - The extension captures title, text, favicon and screenshot; its capture wins over the server's.
   - Screenshots are captured automatically once (on save or first visit without one), then only via a manual
     "Update page" action in the popup, overwriting the old one. The popup also edits notes and tags.
-  - The server fetches title, text and favicon (never screenshots) for pages with no content.
-    Every server fetch is SSRF-guarded: block private/loopback/link-local addresses after DNS resolution
-    and on each redirect; limit size, time and redirects.
+  - The server fetches each new page's title, description and favicon once in the background
+    (internal/fetch + pages.Worker; built), never screenshots or page text yet. Fetched details are not
+    content: they never keep a page alive. The bookmark title stays primary.
+    Every server fetch goes through internal/fetch's guarded client: the private-range check runs on the
+    dialled IP (so after DNS and on each redirect), no proxy, limited size, time and redirects. Never
+    add an outbound request that bypasses it. WAYMARK_FETCH=off stops all fetching; tests use fakes or
+    loopback-only test clients and never reach the internet.
   - Screenshots are stored as BLOBs in SQLite.
 
   Identity and access (details in specs/user-accounts, web-authentication, device-api-keys, dev-authentication):
