@@ -76,6 +76,10 @@ context: |
     dialled IP (so after DNS and on each redirect), no proxy, limited size, time and redirects. Never
     add an outbound request that bypasses it. WAYMARK_FETCH=off stops all fetching; tests use fakes or
     loopback-only test clients and never reach the internet.
+  - Ignored sites (specs/ignored-sites, built): a per-user list of hosts WayMark must never contact
+    automatically. Every automatic outbound request (fetcher, Inbox title) checks it, and so must
+    automatic capture; only deliberate user actions (a click-capture) bypass it. Matching is defined
+    once in Go (pages.Covers) and once in SQL (pages.ignoredSQL), tested against the same cases.
   - Screenshots are stored as BLOBs in SQLite.
 
   Identity and access (details in specs/user-accounts, web-authentication, device-api-keys, dev-authentication):

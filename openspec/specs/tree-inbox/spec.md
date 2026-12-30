@@ -65,7 +65,7 @@ When the URL already exists elsewhere in the tree, the save SHALL still add it t
 - **THEN** it is added, and the response says it is also in "Toolbar › Work"
 
 ### Requirement: Inbox input rules
-A URL SHALL be required. A URL without a scheme SHALL get `https://` in front. A missing or blank title SHALL be fetched from the page, waiting at most 5 seconds, and SHALL become the URL when it cannot be fetched in time or fetching is off. URLs and titles SHALL follow the same length limits as pushes, and a save that would exceed the tree limits SHALL be refused, creating nothing.
+A URL SHALL be required. A URL without a scheme SHALL get `https://` in front. A missing or blank title SHALL be fetched from the page, waiting at most 5 seconds, and SHALL become the URL when it cannot be fetched in time, fetching is off, or the site is on the user's ignore list (which skips the fetch). URLs and titles SHALL follow the same length limits as pushes, and a save that would exceed the tree limits SHALL be refused, creating nothing.
 
 #### Scenario: No scheme and no title
 - **WHEN** `example.com/page` is saved without a title and the page cannot be fetched
@@ -79,6 +79,11 @@ A URL SHALL be required. A URL without a scheme SHALL get `https://` in front. A
 - **GIVEN** a page whose `<title>` is "Go Blog"
 - **WHEN** its address is saved to the Inbox without a title
 - **THEN** the bookmark is saved with the title "Go Blog"
+
+#### Scenario: Ignored site saved without a title
+- **GIVEN** the user ignores `mybank.com`
+- **WHEN** `https://mybank.com/statements` is saved to the Inbox without a title
+- **THEN** no request is sent to it, and the bookmark's title is the address
 
 ### Requirement: Inbox saves cannot race other writes
 An Inbox save SHALL read the current version and write the next one in a single transaction, like pushes and restores. A device whose base predates the save SHALL get the usual stale answer on its next push.
