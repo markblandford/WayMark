@@ -48,12 +48,12 @@ context: |
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
     API saves; details in specs/tree-inbox). Every other tree change comes from a device or a restore.
 
-  Pages, labels, search (details in specs/pages, specs/labels, specs/page-fetch, specs/page-search; capture not built yet):
+  Pages, labels, search (details in specs/pages, specs/labels, specs/page-fetch, specs/page-search, specs/page-capture):
   - Notes, tags, screenshots, highlights and page content belong to a page keyed by normalised URL,
     separate from the tree and not versioned. Reverting the tree never changes them.
   - Pages follow the current tree in the same transaction as every version write. A page without
-    bookmarks is kept only while it has content; "content" is defined in one place (pages.hasContent),
-    and every new kind of page content (screenshots, highlights, captured text) must be added to it.
+    bookmarks is kept only while it has a note: tags, captures and fetched details never keep a page
+    (decided at capture). The rule lives in one place (pages.hasContent); don't widen it without asking.
   - URL normalisation is conservative: lowercase scheme/host, drop default port, empty path -> "/",
     strip known tracking params. Keep fragments, http vs https and everything else. Store the rule version with each key.
   - Store exact host and registrable domain (Public Suffix List); list by registrable domain.
@@ -66,9 +66,15 @@ context: |
     pages.Store.Search, where a later semantic/LLM source would be merged.
 
   Content and screenshots:
-  - The extension captures title, text, favicon and screenshot; its capture wins over the server's.
-  - Screenshots are captured automatically once (on save or first visit without one), then only via a manual
-    "Update page" action in the popup, overwriting the old one. The popup also edits notes and tags.
+  - Capture (built, specs/page-capture): the extension captures the visible part of a page (500 px image
+    and 160 px thumbnail, WebP, made in the browser), its main text (Mozilla Readability, plain text,
+    200 KB) and the tab title/excerpt; captured title/excerpt win over fetched ones; the favicon stays the
+    server's. One capture per page, replaced by the next.
+  - Click capture ("Save page" = Inbox + capture, "Update page") uses activeTab and works everywhere,
+    including ignored sites. Automatic capture is an opt-in switch that requests optional all-sites access:
+    once per bookmarked page without a capture, never in private windows or on ignored sites, and only
+    bookmarked addresses are ever sent to the server. An automatic capture never replaces a click capture.
+  - Notes and tags in the popup are still to come (next change).
   - The server fetches each new page's title, description and favicon once in the background
     (internal/fetch + pages.Worker; built), never screenshots or page text yet. Fetched details are not
     content: they never keep a page alive. The bookmark title stays primary.
@@ -80,7 +86,7 @@ context: |
     automatically. Every automatic outbound request (fetcher, Inbox title) checks it, and so must
     automatic capture; only deliberate user actions (a click-capture) bypass it. Matching is defined
     once in Go (pages.Covers) and once in SQL (pages.ignoredSQL), tested against the same cases.
-  - Screenshots are stored as BLOBs in SQLite.
+  - Capture images are stored as BLOBs in SQLite (page_captures); the server checks image types from bytes.
 
   Identity and access (details in specs/user-accounts, web-authentication, device-api-keys, dev-authentication):
   - One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.

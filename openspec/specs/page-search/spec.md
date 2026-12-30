@@ -7,7 +7,7 @@ Lets a user find their pages by words from anything WayMark knows about them: ti
 ## Requirements
 
 ### Requirement: What search covers
-A search SHALL match a page by its bookmark title, fetched title, URL, domain and host, notes, tags, labels and fetched description. Pages with and without bookmarks SHALL be searched. A search SHALL only ever return the searching user's pages.
+A search SHALL match a page by its bookmark title, fetched and captured titles, URL, domain and host, notes, tags, labels, fetched description, captured excerpt and captured page text. Pages with and without bookmarks SHALL be searched. A search SHALL only ever return the searching user's pages.
 
 #### Scenario: Found by a note
 - **GIVEN** a page titled "Release notes" whose note says "the migration took four hours"
@@ -28,6 +28,11 @@ A search SHALL match a page by its bookmark title, fetched title, URL, domain an
 - **GIVEN** another user has a page whose title contains "kubernetes"
 - **WHEN** the user searches `kubernetes` and has no such page
 - **THEN** no pages are listed
+
+#### Scenario: Found by captured page text
+- **GIVEN** a captured article whose main text mentions "write-ahead log" but whose title and description do not
+- **WHEN** the user searches `"write-ahead log"`
+- **THEN** that page is listed
 
 ### Requirement: Query syntax
 Every plain word SHALL have to match, in any searched field, and SHALL also match longer words starting with it. Text in double quotes SHALL match as a phrase. A word or phrase preceded by `-` SHALL exclude pages containing it. `OR` between two terms SHALL match either. Case and accents SHALL be ignored, and words SHALL NOT be reduced to their stems.
@@ -74,15 +79,20 @@ No search input SHALL cause an error. Characters with special meaning to the sea
 - **THEN** the unfiltered Pages list is shown, with no search chip
 
 ### Requirement: Results ordered by relevance
-While a search is active, results SHALL be ordered by relevance, weighing a match in the title or tags most, then labels and domain, then the description, then notes and the URL. Pages that match equally SHALL be ordered by title.
+While a search is active, results SHALL be ordered by relevance, weighing a match in the title or tags most, then labels and domain, then the description and captured excerpt, then notes, captured page text and the URL. Pages that match equally SHALL be ordered by title.
 
 #### Scenario: Title match ranks above note match
 - **GIVEN** a page titled "Terraform modules" and a page titled "Weekly notes" whose note mentions "terraform" once
 - **WHEN** the user searches `terraform`
 - **THEN** "Terraform modules" is listed first
 
+#### Scenario: Title match ranks above page text
+- **GIVEN** a page titled "Postgres vacuum" and a captured article that mentions "vacuum" once in its text
+- **WHEN** the user searches `vacuum`
+- **THEN** "Postgres vacuum" is listed first
+
 ### Requirement: Results show why they matched
-In search results, matching words SHALL be highlighted in each page's title and description. When the query also matches other fields, the result SHALL show one short snippet from the highest-ranked such field (tags, labels, notes, then URL) with the matching words highlighted. All page text SHALL be escaped; only the highlights are markup.
+In search results, matching words SHALL be highlighted in each page's title and description. When the query also matches other fields, the result SHALL show one short snippet from the highest-ranked such field (tags, labels, notes, captured page text, then URL) with the matching words highlighted. All page text SHALL be escaped; only the highlights are markup.
 
 #### Scenario: Highlight in title
 - **WHEN** the user searches `kube` and a page titled "Kubernetes networking" is listed
@@ -97,6 +107,11 @@ In search results, matching words SHALL be highlighted in each page's title and 
 - **GIVEN** a page whose note contains `<script>alert(1)</script> migration`
 - **WHEN** the user searches `migration`
 - **THEN** the snippet shows the angle brackets as text and no script element is in the page
+
+#### Scenario: Page text snippet
+- **GIVEN** a captured article whose text contains "…the planner chose a sequential scan…"
+- **WHEN** the user searches `sequential` and nothing else about the page matches
+- **THEN** the result shows a "Page text" snippet around "sequential", highlighted
 
 ### Requirement: Search box in the navigation
 Every signed-in web page SHALL show a search box in the navigation. Submitting it SHALL open the Pages list with the query applied, and on the Pages list the box SHALL show the current query. Pressing `/` outside a text field SHALL focus the box.
