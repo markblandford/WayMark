@@ -154,7 +154,8 @@ func TestSync_PageWithContentKept(t *testing.T) {
 }
 
 func TestSync_5000BookmarksFast(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it measures wall-clock time, so it runs before this
+	// package's parallel tests start instead of competing with them.
 	f := newFx(t)
 	var bms []Bookmark
 	for i := range 5000 {

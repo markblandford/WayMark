@@ -44,4 +44,5 @@ The search shows as a **Search** chip above the list, and combines with the othe
 
 ## From other clients
 
-Device keys can search through the API: see [`GET /api/ext/search`](sync-api.md#search-get-apiextsearch).
+- **From the address bar:** with the browser extension, type `wm` and a space in the address bar to get WayMark suggestions as you type (see [extension.md](extension.md#search-from-the-address-bar)).
+- **Through the API:** device keys can search with [`GET /api/ext/search`](sync-api.md#search-get-apiextsearch).

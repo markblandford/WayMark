@@ -13,6 +13,20 @@ export type Message =
   | { type: 'save-settings'; origin: string; key: string }
   | { type: 'test-connection' };
 
+/** Where the browser wants an address-bar choice opened. */
+export type Disposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
+
+/** One address-bar suggestion: content is what onInputEntered receives if it is chosen. */
+export type Suggestion = { content: string; description: string };
+
+export interface Omnibox {
+  /** Chromium parses descriptions as XML (<match>, <url>, <dim>); Firefox shows plain text. */
+  markup: boolean;
+  onInputChanged(cb: (text: string, suggest: (s: Suggestion[]) => void) => void): void;
+  onInputEntered(cb: (text: string, disposition: Disposition) => void): void;
+  setDefault(description: string): void;
+}
+
 export interface Browser {
   bookmarkTree(): Promise<NativeNode[]>;
   onBookmarksChanged(cb: () => void): void;
@@ -35,6 +49,9 @@ export interface Browser {
   onMessage(handler: (msg: Message) => Promise<unknown>): void;
   sendMessage<T>(msg: Message): Promise<T>;
   fetch: typeof fetch;
+  omnibox: Omnibox;
+  openTab(url: string, disposition: Disposition): void;
+  openOptions(): void;
 }
 
 /** The real adapter. chrome.* is only read when a method is called, so
@@ -98,5 +115,18 @@ export function chromeBrowser(): Browser {
     },
     sendMessage: (msg) => chrome.runtime.sendMessage(msg),
     fetch: (input, init) => fetch(input, init),
+    omnibox: {
+      // runtime.getBrowserInfo exists only in Firefox, which shows plain text.
+      markup: typeof (globalThis as { browser?: { runtime?: { getBrowserInfo?: unknown } } }).browser?.runtime?.getBrowserInfo !== 'function',
+      onInputChanged: (cb) => chrome.omnibox.onInputChanged.addListener((text, suggest) => cb(text, suggest)),
+      onInputEntered: (cb) => chrome.omnibox.onInputEntered.addListener((text, d) => cb(text, d as Disposition)),
+      setDefault: (description) => void chrome.omnibox.setDefaultSuggestion({ description }),
+    },
+    openTab(url, disposition) {
+      // Setting a tab's URL needs no "tabs" permission (only reading it does).
+      if (disposition === 'currentTab') void chrome.tabs.update({ url });
+      else void chrome.tabs.create({ url, active: disposition === 'newForegroundTab' });
+    },
+    openOptions: () => void chrome.runtime.openOptionsPage(),
   };
 }

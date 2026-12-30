@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { manifests } from './manifests.mjs';
 
 const root = import.meta.dirname;
 const e2e = process.argv.includes('--e2e');
@@ -15,23 +16,7 @@ execFileSync(join(root, 'node_modules', '.bin', 'tsc'), ['-p', root], { stdio: '
 
 const base = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 
-const targets = {
-  chromium: { ...base, background: { service_worker: 'background.js', type: 'module' } },
-  firefox: {
-    ...base,
-    background: { scripts: ['background.js'], type: 'module' },
-    browser_specific_settings: {
-      gecko: {
-        id: 'waymark@waymark.invalid', // placeholder until the add-on is signed
-        strict_min_version: '142.0',
-        data_collection_permissions: { required: ['bookmarksInfo'] },
-      },
-    },
-  },
-};
-if (e2e) {
-  targets['chromium-e2e'] = { ...targets.chromium, host_permissions: ['http://127.0.0.1/*'] };
-}
+const targets = manifests(base, { e2e });
 
 const statics = readdirSync(join(root, 'src')).filter((f) => f.endsWith('.html') || f.endsWith('.css'));
 

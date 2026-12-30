@@ -70,3 +70,28 @@ test('a request with no answer is aborted after the timeout', async () => {
   assert.match(r.kind === 'unreachable' ? r.message : '', /did not respond within/);
   assert.ok(Date.now() - started < 2000, 'gave up promptly');
 });
+
+test('search returns hits', async () => {
+  const calls: Call[] = [];
+  const hit = { id: 2, url: 'https://go.dev/blog', title: 'Go blog', domain: 'go.dev', description: '', bookmarked: true };
+  const r = await client(answering(200, { results: [hit] }, calls)).search('go blog', 6);
+  assert.deepEqual(r, { kind: 'ok', value: [hit] });
+  assert.equal(calls[0]?.url, 'https://wm.example/api/ext/search?q=go+blog&limit=6');
+});
+
+test('search 401 is unauthorized', async () => {
+  assert.deepEqual(await client(answering(401, { error: 'unauthorized' })).search('go', 6), { kind: 'unauthorized' });
+});
+
+test('search aborts on signal and on its own timeout', async () => {
+  const hanging = ((_u: string, init: RequestInit) =>
+    new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+  const ac = new AbortController();
+  const p = client(hanging).search('go', 6, ac.signal);
+  ac.abort();
+  assert.deepEqual(await p, { kind: 'unreachable', message: 'Cancelled.' });
+  const start = Date.now();
+  const t = await client(hanging).search('go', 6, undefined, 50);
+  assert.equal(t.kind, 'unreachable');
+  assert.ok(Date.now() - start < 1000);
+});

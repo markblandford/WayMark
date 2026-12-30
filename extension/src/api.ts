@@ -18,6 +18,9 @@ export type ClientOptions = {
   timeoutMs?: number;
 };
 
+/** A page found by GET /api/ext/search. */
+export type Hit = { id: number; url: string; title: string; domain: string; description: string; bookmarked: boolean };
+
 export type Pulled = { notModified: true } | { notModified: false; version: number; roots: Roots };
 
 export type Client = {
@@ -28,12 +31,26 @@ export type Client = {
   /** Saves a safety snapshot; saved is false when the server already has an identical current version. */
   snapshot(reason: 'first-sync' | 'conflict', roots: Roots): Promise<Result<{ saved: boolean }>>;
   push(base: number | undefined, roots: Roots): Promise<Result<{ version: number; changed: boolean }>>;
+  /** The key owner's pages matching q, most relevant first. signal cancels it early. */
+  search(q: string, limit: number, signal?: AbortSignal, timeoutMs?: number): Promise<Result<Hit[]>>;
 };
 
 export function makeClient(o: ClientOptions): Client {
   const timeoutMs = o.timeoutMs ?? TIMEOUT_MS;
 
-  async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Result<any>> {
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+    opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+  ): Promise<Result<any>> {
+    const limitMs = opts.timeoutMs ?? timeoutMs;
+    // AbortSignal.timeout aborts the request if it takes too long; the fetch
+    // then rejects with a DOMException named "TimeoutError". AbortSignal.any
+    // also aborts when the caller's signal does (named "AbortError").
+    const timeout = AbortSignal.timeout(limitMs);
+    const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
     let res: Response;
     try {
       res = await o.fetch(o.origin + path, {
@@ -45,13 +62,14 @@ export function makeClient(o: ClientOptions): Client {
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         cache: 'no-store',
-        // AbortSignal.timeout aborts the request if it takes too long; the
-        // fetch then rejects with a DOMException named "TimeoutError".
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
     } catch (err) {
       if (err instanceof Error && err.name === 'TimeoutError') {
-        return { kind: 'unreachable', message: `The server did not respond within ${Math.round(timeoutMs / 1000)} seconds.` };
+        return { kind: 'unreachable', message: `The server did not respond within ${Math.round(limitMs / 1000)} seconds.` };
+      }
+      if (err instanceof Error && err.name === 'AbortError') {
+        return { kind: 'unreachable', message: 'Cancelled.' };
       }
       return { kind: 'unreachable', message: `Couldn't reach ${o.origin}.` };
     }
@@ -90,5 +108,10 @@ export function makeClient(o: ClientOptions): Client {
       return r.kind === 'ok' ? { kind: 'ok', value: { saved: Boolean(r.value.saved) } } : r;
     },
     push: (base, roots) => call('PUT', '/api/ext/tree', base === undefined ? { roots } : { base, roots }),
+    async search(q, limit, signal, searchTimeoutMs) {
+      const qs = new URLSearchParams({ q, limit: String(limit) });
+      const r = await call('GET', `/api/ext/search?${qs}`, undefined, {}, { signal, timeoutMs: searchTimeoutMs });
+      return r.kind === 'ok' ? { kind: 'ok', value: (r.value.results ?? []) as Hit[] } : r;
+    },
   };
 }

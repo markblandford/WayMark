@@ -203,3 +203,27 @@ test('options recommend turning off browser bookmark sync', async ({ extContext,
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.locator('#browser-sync-tip')).toContainText("turn off your browser's own bookmark sync");
 });
+
+test('omnibox is registered and suggests pages', async ({ sw, page }) => {
+  expect(await sw.evaluate(() => chrome.runtime.getManifest().omnibox?.keyword)).toBe('wm');
+
+  const url = `https://omnibox.example/e2e-${stamp}`;
+  await pushFromOtherDevice(page, (roots) => {
+    roots.other.push({ type: 'bookmark', title: `Omnibox target ${stamp}`, url });
+  });
+
+  type Hook = { changed(text: string, suggest: (s: unknown[]) => void): void; line: string };
+  const suggestFor = (q: string) => sw.evaluate((q) => new Promise<{ suggestions: unknown[]; line: string }>((resolve) => {
+    const o = (globalThis as { waymarkOmnibox?: Hook }).waymarkOmnibox!;
+    o.changed(q, (suggestions) => resolve({ suggestions, line: o.line }));
+  }), q);
+
+  const found = await suggestFor(`omnibox ${stamp}`);
+  expect(found.suggestions).toEqual([{ content: url, description: expect.stringContaining('<match>Omnibox</match> target') }]);
+  expect(found.line).toContain('Search WayMark for');
+
+  const none = await suggestFor(`nomatch${stamp}`);
+  expect(none.suggestions).toEqual([]);
+  expect(none.line).toContain('No WayMark pages match');
+});
+

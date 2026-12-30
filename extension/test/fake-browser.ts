@@ -2,10 +2,10 @@
 // whose writes fire change events like a real browser; it records alarms and
 // badges, and lets the test fire import, alarm, focus and startup events.
 import type { BookmarkWriter } from '../src/apply.ts';
-import type { Browser, Message } from '../src/browser.ts';
+import type { Browser, Disposition, Message, Suggestion } from '../src/browser.ts';
 import { FakeBookmarks } from './fake-bookmarks.ts';
 
-export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fetch } = {}) {
+export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fetch; markup?: boolean } = {}) {
   const bookmarks = opts.bookmarks ?? new FakeBookmarks('chromium');
   const store = new Map<string, unknown>();
   const listeners = {
@@ -15,6 +15,8 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     startup: [] as (() => void)[],
     focus: [] as (() => void)[],
     alarm: [] as ((n: string) => void)[],
+    omniboxChanged: [] as ((text: string, suggest: (s: Suggestion[]) => void) => void)[],
+    omniboxEntered: [] as ((text: string, d: Disposition) => void)[],
   };
   let handler: ((m: Message) => Promise<unknown>) | undefined;
   const rec = {
@@ -22,6 +24,10 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     badges: [] as ({ text: string; colour: string } | undefined)[],
     fetches: 0,
     treeReads: 0,
+    defaults: [] as string[], // omnibox default lines, in order
+    suggestions: [] as Suggestion[][], // what was passed to suggest(), in order
+    opened: [] as { url: string; disposition: Disposition }[],
+    optionsOpened: 0,
   };
   const fireChanged = () => listeners.changed.forEach((f) => f());
   // Every write fires the change event synchronously, as early as possible:
@@ -58,6 +64,14 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
       if (!opts.fetch) throw new TypeError('no network in tests');
       return opts.fetch(...args);
     }) as typeof fetch,
+    omnibox: {
+      markup: opts.markup ?? true,
+      onInputChanged: (cb) => { listeners.omniboxChanged.push(cb); },
+      onInputEntered: (cb) => { listeners.omniboxEntered.push(cb); },
+      setDefault: (d) => { rec.defaults.push(d); },
+    },
+    openTab: (url, disposition) => { rec.opened.push({ url, disposition }); },
+    openOptions: () => { rec.optionsOpened++; },
   };
   return {
     b,
@@ -71,6 +85,9 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
       startup: () => listeners.startup.forEach((f) => f()),
       focus: () => listeners.focus.forEach((f) => f()),
       alarm: (n: string) => listeners.alarm.forEach((f) => f(n)),
+      omniboxChanged: (text: string) =>
+        listeners.omniboxChanged.forEach((f) => f(text, (s) => { rec.suggestions.push(s); })),
+      omniboxEntered: (text: string, d: Disposition = 'currentTab') => listeners.omniboxEntered.forEach((f) => f(text, d)),
     },
     send: (m: Message) => handler!(m),
   };

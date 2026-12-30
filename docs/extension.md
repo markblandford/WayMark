@@ -95,6 +95,38 @@ Any other top-level folder, such as Chrome's company-managed bookmarks, isn't sy
 
 Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).
 
+## Search from the address bar
+
+Type **`wm`** and a space in the browser's address bar, then what you're looking for. As you type, WayMark suggests up to 6 of your pages, using the same search as WayMark's search box (see [search.md](search.md)): titles, addresses, notes, tags, labels and fetched descriptions all count.
+
+```
+  wm kube net
+  +-----------------------------------------------------------+
+  | Search WayMark for "kube net"                             |
+  | Kubernetes networking - k8s.example/net                   |
+  | Kubernetes NetworkPolicy - kubernetes.io/docs/...         |
+  +-----------------------------------------------------------+
+```
+
+- **Choosing a suggestion opens that site**, not its WayMark page. As usual in the address bar, **Enter** opens it in the current tab, and **Alt+Enter** (**Option+Enter** on a Mac) in a new one.
+- **Pressing Enter without choosing a suggestion** opens WayMark's Pages list with your search, where you can filter further and open pages' notes. With nothing typed after `wm`, Enter opens Pages.
+- **In Chromium, matching words are highlighted.** Firefox shows suggestions as plain text.
+
+When WayMark can't answer, the first line says why, and Enter does what it says:
+
+| First line | Why | Enter |
+|---|---|---|
+| WayMark isn't set up – press Enter to open its options | No server or key saved yet | Opens the extension's options |
+| WayMark didn't accept this browser's device key – press Enter to open options | The key was revoked or is wrong | Opens the options; create a new key on the Devices page |
+| WayMark couldn't be reached – press Enter to search in WayMark | The server didn't answer within 2 seconds, or returned an error | Opens WayMark's search for what you typed |
+| No WayMark pages match "…" – press Enter to search in WayMark | Nothing matched | Opens WayMark's search |
+
+**It never slows the browser.** Requests wait until you pause typing, give up after 2 seconds, and answers for text you've already changed are never shown. Address-bar searches don't affect syncing, its status or the badge.
+
+**What you type is sent to your WayMark server**, and nowhere else, to find matches. That's why Firefox lists "search terms", next to bookmarks, in the data the add-on sends.
+
+**Another `wm` keyword:** if another extension or a custom search engine also uses `wm`, the browser picks one of them. Remove or rename the other keyword to use WayMark's. Extensions can't offer a different keyword.
+
 ## Statuses
 
 The popup and options page show the current status. The toolbar icon has a badge only when something needs your attention.
