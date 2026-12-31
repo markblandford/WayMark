@@ -38,6 +38,8 @@ export interface Browser {
   onBookmarksChanged(cb: () => void): void;
   onImport(began: () => void, ended: () => void): void;
   onStartup(cb: () => void): void;
+  /** The extension was installed, or updated ("install" / "update" / …). */
+  onInstalled(cb: (reason: string) => void): void;
   /** A browser window gained focus (not fired when all windows lose focus). */
   onWindowFocused(cb: () => void): void;
   writer: BookmarkWriter;
@@ -98,6 +100,7 @@ export function chromeBrowser(): Browser {
       chrome.bookmarks.onImportEnded?.addListener(ended);
     },
     onStartup: (cb) => chrome.runtime.onStartup.addListener(cb),
+    onInstalled: (cb) => chrome.runtime.onInstalled.addListener((d) => cb(d.reason)),
     onWindowFocused(cb) {
       chrome.windows.onFocusChanged.addListener((windowId) => {
         if (windowId !== chrome.windows.WINDOW_ID_NONE) cb();

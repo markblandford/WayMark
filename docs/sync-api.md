@@ -65,8 +65,16 @@ Unknown roots, node types or fields are rejected, so mistakes surface instead of
 curl -i -H "Authorization: Bearer $KEY" $WM/api/ext/tree
 # HTTP/1.1 200 OK
 # Etag: "0"
-# {"version":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}
+# {"version":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]},"current":null}
 ```
+
+`current` summarises the current version: `null` when there's none yet, otherwise its bookmark and folder counts, when it was made, and where it came from, in the same words as History. The extension's first-sync step shows it:
+
+```json
+"current": {"bookmarks": 1204, "folders": 30, "createdAt": "2026-12-31T09:00:00Z", "from": "Laptop Chrome"}
+```
+
+`from` is a device's name, `"WayMark (Inbox)"` or a device name with `" (Inbox)"` for Inbox saves, or `"a restore"`.
 
 A user who has never synced gets version 0 and four empty roots.
 

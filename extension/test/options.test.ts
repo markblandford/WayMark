@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beginSave, connectionMessage } from '../src/options-logic.ts';
+import { beginSave, connectionMessage, testAndRemember, CONNECTED_KEY } from '../src/options-logic.ts';
 import type { Settings } from '../src/settings.ts';
 
 const KEY = 'wm_' + 'A'.repeat(43);
@@ -47,4 +47,15 @@ test('test connection messages', () => {
   assert.match(connectionMessage({ kind: 'unauthorized' }, 'https://w.example').text, /not accepted.*Devices page/);
   assert.equal(connectionMessage({ kind: 'unreachable', message: "Couldn't reach https://w.example." }, 'https://w.example').text,
     "Couldn't reach https://w.example. (tried https://w.example)");
+});
+
+test('a successful test is remembered for that server; a failure forgets it', async () => {
+  const store = new Map<string, unknown>();
+  const storage = { set: async (k: string, v: unknown) => { store.set(k, v); }, remove: async (k: string) => { store.delete(k); } };
+  const ok = await testAndRemember({ test: async () => ({ kind: 'ok', value: { id: 1, email: 'you@example.com' } }), storage }, 'https://wm.example');
+  assert.deepEqual(ok, { ok: true, text: 'Connected as you@example.com' });
+  assert.deepEqual(store.get(CONNECTED_KEY), { origin: 'https://wm.example', email: 'you@example.com' });
+  const bad = await testAndRemember({ test: async () => ({ kind: 'unauthorized' }), storage }, 'https://wm.example');
+  assert.equal(bad.ok, false);
+  assert.equal(store.has(CONNECTED_KEY), false);
 });

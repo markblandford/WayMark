@@ -176,3 +176,12 @@ test('changing the server URL clears what was synced', () => {
   const waiting = { status: 'choice' as const, reason: 'conflict' as const };
   assert.deepEqual(afterSettingsSaved(prev, { ...prev, key: 'wm_2' }, waiting), waiting, 'a waiting choice stays');
 });
+
+test('a new install opens the options page; an update does not', () => {
+  const f = fakeBrowser();
+  wire(f.b);
+  f.fire.installed('update');
+  assert.equal(f.rec.optionsOpened, 0);
+  f.fire.installed('install');
+  assert.equal(f.rec.optionsOpened, 1);
+});

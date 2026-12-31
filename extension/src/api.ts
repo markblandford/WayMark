@@ -49,7 +49,12 @@ export type SaveNotes =
   | { kind: 'saved'; edits: number }
   | { kind: 'changed'; notes: string; tags: string[]; edits: number }; // changed elsewhere since
 
-export type Pulled = { notModified: true } | { notModified: false; version: number; roots: Roots };
+/** The server's summary of its current version (GET /api/ext/tree). */
+export type VersionSummary = { bookmarks: number; folders: number; createdAt: string; from: string };
+
+export type Pulled =
+  | { notModified: true }
+  | { notModified: false; version: number; roots: Roots; current?: VersionSummary | null };
 
 export type Client = {
   me(): Promise<Result<{ id: number; email: string }>>;
@@ -147,7 +152,7 @@ export function makeClient(o: ClientOptions): Client {
       const r = await call('GET', '/api/ext/tree', undefined, have !== undefined ? { 'If-None-Match': `"${have}"` } : {});
       if (r.kind !== 'ok') return r;
       if (r.value.notModified) return { kind: 'ok', value: { notModified: true } };
-      return { kind: 'ok', value: { notModified: false, version: Number(r.value.version), roots: r.value.roots } };
+      return { kind: 'ok', value: { notModified: false, version: Number(r.value.version), roots: r.value.roots, current: r.value.current ?? null } };
     },
     async snapshot(reason, roots) {
       const r = await call('POST', '/api/ext/snapshots', { reason, roots });

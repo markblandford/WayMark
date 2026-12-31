@@ -131,6 +131,11 @@ export function wire(b: Browser, now: () => number = Date.now, schedule: Schedul
     });
   });
 
+  // A new install opens the options page, where setup starts. Updates don't.
+  b.onInstalled((reason) => {
+    if (reason === 'install') b.openOptions();
+  });
+
   // At browser start only the badge is restored (a waiting choice or failing
   // sync stays visible). Nothing syncs at startup.
   b.onStartup(() => {

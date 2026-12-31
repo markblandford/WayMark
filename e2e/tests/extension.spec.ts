@@ -90,9 +90,8 @@ test('first sync keeps this browser\'s bookmarks', async ({ extContext, sw, exte
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await page.getByLabel('Server address').fill(BASE);
   await page.getByLabel('Device key').fill(key);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('#message')).toHaveText('Saved.');
-  await page.getByRole('button', { name: 'Test connection' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Saving tests the connection by itself.
   await expect(page.locator('#message')).toHaveText('Connected as dev@localhost');
 
   await sw.evaluate(async () => {

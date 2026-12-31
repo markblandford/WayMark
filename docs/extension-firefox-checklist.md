@@ -50,11 +50,11 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 | # | Do | Expect |
 |---|---|---|
 | 1 | Before setting anything up, type `wm test` in the address bar | The first line reads "WayMark isn’t set up – press Enter to open its options". **Enter** opens the extension's options |
-| 2 | Open the extension's options (Extensions menu → WayMark → ⋯ → Options). Enter `http://waymark.example.com` and the key, and select **Save** | Refused: "Remote servers must use https://" |
-| 3 | Enter `http://127.0.0.1:8080` and the key, select **Save**, and **decline** the permission prompt | "WayMark needs access to your server… Nothing was saved." |
-| 4 | Select **Save** again and **allow** the prompt | "Saved." The page shows the tip to turn off the browser's own bookmark sync |
-| 5 | Select **Test connection** | "Connected as dev@localhost" |
-| 6 | Add a bookmark to the **Bookmarks Menu**, then a separator after it (right-click → Add Separator). Select **Sync now** in the popup | First sync: "Up to date", or, if the dev server already had versions, "Choose which bookmarks to keep" with a **?** badge. Then select **Keep this browser's**, which leads to "Up to date" |
+| 2 | The options page opened by itself when Firefox started (the add-on was installed). Check that steps 2 to 5 are dimmed. Enter `http://waymark.example.com` as **Server address**, the key as **Device key**, and select **Save** | Refused: "Remote servers must use https://"; step 1 has no ✓ |
+| 3 | Change the address to `http://127.0.0.1:8080` | Step 1 gets a ✓; step 2's **Open the Devices page** link opens WayMark's Devices page with "Firefox on this computer" filled in (close it: use the `Firefox checklist` key). Select **Save** and **decline** the permission prompt: "WayMark needs access to your server… Nothing was saved." |
+| 4 | Select **Save** again and **allow** the prompt | "Connected as dev@localhost" without selecting **Test connection**; step 3 gets a ✓, and steps 4 and 5 become available |
+| 5 | Tick **Done** in step 4 | Step 4 gets a ✓ |
+| 6 | Add a bookmark to the **Bookmarks Menu**, then a separator after it (right-click → Add Separator). Reload the options page | Step 5 shows how many bookmarks WayMark has, when and from where they last changed, and how many this browser has (or says WayMark has none yet). Choose **Keep this browser's** if asked, and select **Start first sync**: "Done: this browser is in sync with WayMark", and the page folds into "Set up ✓ Connected to http://127.0.0.1:8080 as dev@localhost" |
 | 7 | Open <http://127.0.0.1:8080/history> and **View** the current version | Under **Menu**: the bookmark, then a separator line; "From" is `Firefox checklist` |
 | 8 | Push a change as the other device (command below), then switch to another application for **more than 5 minutes** and back to Firefox | Without selecting anything, the new bookmark "From other device" appears in Firefox's toolbar, and the popup shows the new version |
 | 9 | In History, **Restore** the version before "From other device" was added. Select **Sync now** in the popup | "From other device" disappears from Firefox; the popup shows the restored version as current |

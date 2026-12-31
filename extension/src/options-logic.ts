@@ -33,6 +33,25 @@ export function beginSave(
   });
 }
 
+/** Where the options page remembers the last successful connection test. */
+export const CONNECTED_KEY = 'connected';
+export type Connected = { origin: string; email: string };
+
+/**
+ * Tests the connection for the saved settings (run right after saving, and by
+ * "Test connection") and remembers a success for that server; a failure
+ * forgets it, so the setup step shows as not done.
+ */
+export async function testAndRemember(
+  d: { test(): Promise<Result<{ id: number; email: string }>>; storage: { set(k: string, v: unknown): Promise<void>; remove(k: string): Promise<void> } },
+  origin: string | undefined,
+): Promise<{ ok: boolean; text: string }> {
+  const r = await d.test();
+  if (r.kind === 'ok' && origin) await d.storage.set(CONNECTED_KEY, { origin, email: r.value.email } satisfies Connected);
+  else await d.storage.remove(CONNECTED_KEY);
+  return connectionMessage(r, origin);
+}
+
 export function connectionMessage(r: Result<{ id: number; email: string }>, origin: string | undefined): { ok: boolean; text: string } {
   switch (r.kind) {
     case 'ok':

@@ -52,11 +52,45 @@ func (s *server) apiTreeGet(w http.ResponseWriter, r *http.Request) {
 		s.apiServerError(w, r, err)
 		return
 	}
+	// A summary of the current version, for the extension's first-sync
+	// preview (versions never change, so reading it separately is safe).
+	var current *versionSummary
+	if v > 0 {
+		info, err := s.Tree.Info(ctx, u.ID, v)
+		if err != nil {
+			s.apiServerError(w, r, err)
+			return
+		}
+		current = &versionSummary{info.Bookmarks, info.Folders, info.CreatedAt.UTC().Format(time.RFC3339), versionFrom(info)}
+	}
 	w.Header().Set("ETag", etag(v))
 	writeJSON(w, http.StatusOK, struct {
-		Version int64      `json:"version"`
-		Roots   tree.Roots `json:"roots"`
-	}{v, roots})
+		Version int64           `json:"version"`
+		Roots   tree.Roots      `json:"roots"`
+		Current *versionSummary `json:"current"`
+	}{v, roots, current})
+}
+
+type versionSummary struct {
+	Bookmarks int    `json:"bookmarks"`
+	Folders   int    `json:"folders"`
+	CreatedAt string `json:"createdAt"`
+	From      string `json:"from"`
+}
+
+// versionFrom says where a version came from, as History does.
+func versionFrom(v tree.Version) string {
+	switch {
+	case v.RestoredFrom != 0 || v.RestoredFromSnapshot != 0:
+		return "a restore"
+	case v.InboxVia == "web":
+		return "WayMark (Inbox)"
+	case v.InboxVia == "api":
+		return v.DeviceName + " (Inbox)"
+	case v.DeviceName != "":
+		return v.DeviceName
+	}
+	return "an earlier device"
 }
 
 // apiTreePut stores a new version if the body's base is current.

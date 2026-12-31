@@ -22,24 +22,31 @@ npm run build
 
 ## Setting up
 
-1. In WayMark, open **Devices** and create a key for this browser, for example `Laptop Chrome` (see [devices.md](devices.md)). Copy it.
-2. Open the extension's **Options**. In Chromium, right-click the WayMark toolbar icon and select **Options**. Enter:
-   - **Server address:** your WayMark address, such as `https://waymark.example.com`. Remote servers must use `https://`; `http://` is only accepted for `localhost` and `127.0.0.1`.
-   - **Device key:** the key you copied. It's stored only in this browser.
-3. Select **Save**, and allow the browser's prompt to access your WayMark server. The extension asks for that one site only. If you decline, nothing is saved.
-4. Select **Test connection**. It should say **Connected as** followed by your email.
-5. **Turn off the browser's own bookmark sync** for this profile, in Chrome Sync or Firefox Sync settings. Only the bookmarks part; passwords and other data are unaffected. WayMark now keeps your bookmarks in sync, and running both causes unnecessary prompts.
-6. Select **Sync now** for the first sync (see below).
+The extension's **Options** page opens by itself when you install it. To open it later, select the cog in the WayMark popup, or right-click the WayMark toolbar icon and select **Options**.
+
+Until this browser is set up, the page shows five numbered steps. Each step becomes available when the one before it is done, and gets a ✓ when it is.
+
+1. **Your WayMark server.** Enter its address, such as `https://waymark.example.com`. Remote servers must use `https://`; `http://` is only accepted for `localhost` and `127.0.0.1`.
+2. **Create a device key.** Select **Open the Devices page**: WayMark opens with a name for this browser already filled in, such as "Firefox on this computer" (see [devices.md](devices.md)). Select **Create key**, copy the key, and paste it into **Device key**. It's stored only in this browser.
+3. **Save and connect.** Select **Save**, and allow the browser's prompt to access your WayMark server. The extension asks for that one site only, and if you decline, nothing is saved. The connection is then tested by itself, and should say **Connected as** followed by your email. **Test connection** runs the test again at any time.
+4. **Turn off your browser's own bookmark sync** for this profile, in Chrome Sync or Firefox Sync settings: only the bookmarks part; passwords and other data are unaffected. Running both causes unnecessary prompts. WayMark can't check this setting, so tick **Done** once you have. This step doesn't hold up the next one.
+5. **First sync** (see below).
+
+Once the first sync is done, the steps fold away under **Setup**, and the page starts with **Set up ✓**, "Connected to … as …". Saving a different server address shows the steps again from step 2, since a new server needs its own key and first sync.
 
 ## First sync
 
-What happens depends on what WayMark already has:
+Before anything changes, the first-sync step shows both sides:
 
-- **Nothing yet** (your first browser): this browser's bookmarks are uploaded as version 1.
-- **The same bookmarks as this browser:** nothing to do; the browser is marked as in sync.
-- **Different bookmarks:** you're asked to choose:
-  - **Use WayMark's bookmarks** (the default) replaces this browser's bookmarks with WayMark's. This browser's bookmarks are first saved as a snapshot in History ("before using WayMark's bookmarks on first sync"), so you can restore them.
+- **WayMark has no bookmarks yet** (your first browser): this browser's bookmarks will become version 1. Select **Start first sync**.
+- **WayMark already has this browser's bookmarks:** nothing needs to change. **Start first sync** just marks the browser as in sync.
+- **They differ:** the step shows how many bookmarks WayMark has, when they last changed and from where (a device's name, an Inbox save or a restore), and how many this browser has. Choose:
+  - **Use WayMark's bookmarks** replaces this browser's bookmarks with WayMark's. This browser's bookmarks are first saved as a snapshot in History ("before using WayMark's bookmarks on first sync"), so you can restore them. It's marked **(suggested)** when this browser has fewer than half as many bookmarks: most likely a browser joining.
   - **Keep this browser's** makes this browser's bookmarks the current version. WayMark's previous version stays in History.
+
+  Then select **Start first sync**.
+
+If WayMark can't be reached, the step says so and offers **Try again**; nothing changes.
 
 ## When it syncs
 

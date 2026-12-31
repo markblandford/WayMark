@@ -30,10 +30,10 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /extension\.spec\.ts/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /extension.*\.spec\.ts/ },
     // The dev server has one shared test user, so the extension journeys run
     // after the other tests rather than racing their pushes.
-    { name: 'extension', testMatch: /extension\.spec\.ts/, dependencies: ['chromium'] },
+    { name: 'extension', testMatch: /extension.*\.spec\.ts/, dependencies: ['chromium'] },
   ],
   // Build and start a dev build (fixed test user, no Cloudflare Access) on loopback.
   webServer: {

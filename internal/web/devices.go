@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/markblandford/waymark/internal/apikeys"
 )
@@ -25,7 +26,12 @@ func (s *server) devicesPage(w http.ResponseWriter, r *http.Request, status int,
 }
 
 func (s *server) devices(w http.ResponseWriter, r *http.Request) {
-	s.devicesPage(w, r, http.StatusOK, devicesData{})
+	// ?name= suggests a name for a new key (the extension's setup links here).
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if r := []rune(name); len(r) > 100 {
+		name = string(r[:100])
+	}
+	s.devicesPage(w, r, http.StatusOK, devicesData{Name: name})
 }
 
 // createDevice shows the new key in its own response rather than redirecting,

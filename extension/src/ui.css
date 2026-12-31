@@ -42,3 +42,14 @@ button.link { background: none; border: none; padding: 0; margin: .25rem 0 0; co
 #note-status { margin: .75rem 0 0; }
 details#sync { margin-top: .75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding-top: .5rem; }
 details#sync summary { cursor: pointer; font-weight: 600; }
+
+/* Options: setup steps */
+ol.steps { padding-left: 1.25rem; }
+ol.steps > li { margin: 0 0 1.25rem; padding-left: .25rem; }
+ol.steps h3 { font-size: 1rem; margin: 0 0 .25rem; }
+ol.steps > li[data-state="done"] > h3::after { content: " ✓"; color: green; }
+ol.steps > li[data-state="locked"] { opacity: .5; }
+#setup > summary { cursor: pointer; font-weight: 600; margin: 1rem 0 .5rem; }
+#first-sync-choice { border: none; padding: 0; margin: .5rem 0; }
+#first-sync-choice legend { font-weight: 600; padding: 0; }
+.suggested { color: GrayText; }

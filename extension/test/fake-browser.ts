@@ -18,6 +18,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     omniboxChanged: [] as ((text: string, suggest: (s: Suggestion[]) => void) => void)[],
     omniboxEntered: [] as ((text: string, d: Disposition) => void)[],
     tabLoaded: [] as ((t: TabInfo) => void)[],
+    installed: [] as ((reason: string) => void)[],
   };
   // Capture-related state the test controls.
   const env = {
@@ -59,6 +60,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     onBookmarksChanged: (cb) => { listeners.changed.push(cb); },
     onImport: (began, ended) => { listeners.importBegan.push(began); listeners.importEnded.push(ended); },
     onStartup: (cb) => { listeners.startup.push(cb); },
+    onInstalled: (cb) => { listeners.installed.push(cb); },
     onWindowFocused: (cb) => { listeners.focus.push(cb); },
     writer,
     storage: {
@@ -120,6 +122,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
         listeners.omniboxChanged.forEach((f) => f(text, (s) => { rec.suggestions.push(s); })),
       omniboxEntered: (text: string, d: Disposition = 'currentTab') => listeners.omniboxEntered.forEach((f) => f(text, d)),
       tabLoaded: (t: TabInfo) => listeners.tabLoaded.forEach((f) => f(t)),
+      installed: (reason: string) => listeners.installed.forEach((f) => f(reason)),
     },
     env,
     send: (m: Message) => handler!(m),
