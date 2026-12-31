@@ -121,7 +121,7 @@ func (e *env) serve(r *http.Request) resp {
 
 func (e *env) newKey(u users.User, name string) (string, apikeys.Key) {
 	e.t.Helper()
-	plain, k, err := e.keys.Create(context.Background(), u.ID, name)
+	plain, k, err := e.keys.Create(context.Background(), u.ID, name, apikeys.ScopeFull)
 	if err != nil {
 		e.t.Fatal(err)
 	}

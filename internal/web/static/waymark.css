@@ -106,6 +106,10 @@ button.primary, form > button[type="submit"]:only-of-type {
 }
 button:disabled { opacity: 0.55; cursor: default; }
 form.inline { display: inline; }
+fieldset.access { border: var(--border-size-1) solid var(--wm-divider); border-radius: var(--radius-2); padding: var(--size-2) var(--size-3); margin: var(--size-3) 0; }
+fieldset.access legend { font-weight: var(--font-weight-6); padding: 0 var(--size-1); }
+label.choice { display: flex; gap: var(--size-2); align-items: baseline; font-weight: var(--font-weight-4); margin: var(--size-1) 0; }
+label.choice small { display: block; }
 label { font-weight: var(--font-weight-6); }
 
 /* ---- Cards, notices ---- */

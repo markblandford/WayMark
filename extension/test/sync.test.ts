@@ -266,3 +266,14 @@ test('network error is shown and retried at the next check', async () => {
   const ok = await runSync(deps(b, server), failed, 'focus');
   assert.equal(ok.status, 'ok');
 });
+
+test('an Inbox-only key stops syncing like a rejected key, changing nothing', async () => {
+  const { server, b, state } = await synced('chromium', tree('Go'));
+  const before = await localTree(b);
+  const d = deps(b, server);
+  const inboxOnly = { kind: 'unauthorized', inboxOnly: true } as const;
+  d.client = { ...d.client!, pull: async () => inboxOnly, push: async () => inboxOnly };
+  const after = await runSync(d, state, 'sync-now');
+  assert.equal(after.status, 'key-rejected');
+  assert.deepEqual(await localTree(b), before);
+});

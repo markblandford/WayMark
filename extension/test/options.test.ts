@@ -45,6 +45,10 @@ test('test connection messages', () => {
   assert.deepEqual(connectionMessage({ kind: 'ok', value: { id: 1, email: 'you@example.com' } }, 'https://w.example'),
     { ok: true, text: 'Connected as you@example.com' });
   assert.match(connectionMessage({ kind: 'unauthorized' }, 'https://w.example').text, /not accepted.*Devices page/);
+  assert.deepEqual(connectionMessage({ kind: 'unauthorized', inboxOnly: true }, 'https://w.example'), {
+    ok: false,
+    text: 'This key can only save to the Inbox (for a phone Shortcut). Create a Full key on the Devices page for this browser.',
+  });
   assert.equal(connectionMessage({ kind: 'unreachable', message: "Couldn't reach https://w.example." }, 'https://w.example').text,
     "Couldn't reach https://w.example. (tried https://w.example)");
 });

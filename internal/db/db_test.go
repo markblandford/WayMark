@@ -57,8 +57,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 13 {
-		t.Errorf("user_version = %d, want 13", v)
+	if v != 14 {
+		t.Errorf("user_version = %d, want 14", v)
 	}
 }
 
@@ -239,5 +239,31 @@ func TestMigrate_0011RemovesTagOnlyPages(t *testing.T) {
 	d.QueryRow(`SELECT COUNT(*) FROM page_tags`).Scan(&tagRows)
 	if tagRows != 1 {
 		t.Errorf("%d page_tags rows left", tagRows)
+	}
+}
+
+func TestMigrate_0014KeyScope(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 13)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't')`,
+		`INSERT INTO api_keys (id, user_id, name, hash, prefix, created_at) VALUES (1, 1, 'Laptop', x'01', 'wm_a', 't')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateTo(ctx, d, 14); err != nil {
+		t.Fatal(err)
+	}
+	var scope string
+	if err := d.QueryRow(`SELECT scope FROM api_keys WHERE id = 1`).Scan(&scope); err != nil || scope != "full" {
+		t.Errorf("existing key scope %q, %v; want full", scope, err)
+	}
+	if _, err := d.Exec(`INSERT INTO api_keys (user_id, name, hash, prefix, created_at, scope) VALUES (1, 'P', x'02', 'wm_b', 't', 'inbox')`); err != nil {
+		t.Errorf("inbox scope refused: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO api_keys (user_id, name, hash, prefix, created_at, scope) VALUES (1, 'X', x'03', 'wm_c', 't', 'admin')`); err == nil {
+		t.Error("unknown scope accepted")
 	}
 }

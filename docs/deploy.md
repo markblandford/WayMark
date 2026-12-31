@@ -52,6 +52,8 @@ WayMark fetches Access's public signing keys from `https://<team domain>/cdn-cgi
 
 ## Running the container
 
+**Rolling back:** the database is migrated forward when WayMark starts, and older builds ignore columns they don't know. One case matters: builds before Inbox-only keys (database version 14) don't know about key access, so they would give **Inbox-only keys full access**. Before running such a build, revoke every Inbox-only key on each user's Devices page.
+
 Build the image from the repository root:
 
 ```sh

@@ -31,6 +31,7 @@ WayMark is written in Go and built using spec-driven development with [OpenSpec]
 * [Labels, domains and browsing](docs/labels.md): filter pages by folder and site, and browse your bookmarks
 * [WayMark Inbox](docs/inbox.md): saving bookmarks from the web view, a phone or a bookmarklet
 * [WayMark on Android](docs/android.md): installing WayMark from Chrome and sharing pages to it
+* [WayMark on iPhone and iPad](docs/ios.md): a Save to WayMark Shortcut with an Inbox-only key
 * [Bookmark history](docs/history.md): viewing and restoring earlier versions of your bookmarks
 * [Sync API](docs/sync-api.md): the tree format and the pull/push API used by the extension
 * [Firefox checklist](docs/extension-firefox-checklist.md): manual extension checks in Firefox, run for every extension change

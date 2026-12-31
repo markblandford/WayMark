@@ -57,6 +57,9 @@ export function connectionMessage(r: Result<{ id: number; email: string }>, orig
     case 'ok':
       return { ok: true, text: `Connected as ${r.value.email}` };
     case 'unauthorized':
+      if (r.inboxOnly) {
+        return { ok: false, text: 'This key can only save to the Inbox (for a phone Shortcut). Create a Full key on the Devices page for this browser.' };
+      }
       return { ok: false, text: 'The key was not accepted. Create a new one on the Devices page in WayMark and save it here.' };
     case 'unreachable':
       return { ok: false, text: origin ? `${r.message} (tried ${origin})` : r.message };

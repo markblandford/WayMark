@@ -121,18 +121,9 @@ func New(d Deps) (http.Handler, error) {
 	site.Handle("POST /admin/users/{id}/{action}", admin(http.HandlerFunc(s.adminUserAction)))
 
 	api := http.NewServeMux()
-	api.HandleFunc("GET /api/ext/me", s.apiMe)
-	api.HandleFunc("GET /api/ext/tree", s.apiTreeGet)
-	api.HandleFunc("PUT /api/ext/tree", s.apiTreePut)
-	api.HandleFunc("POST /api/ext/snapshots", s.apiSnapshotPost)
-	api.HandleFunc("POST /api/ext/inbox", s.apiInboxPost)
-	api.HandleFunc("GET /api/ext/search", s.apiSearch)
-	api.HandleFunc("POST /api/ext/captures", s.apiCapturePost)
-	api.HandleFunc("GET /api/ext/captures/needed", s.apiCaptureNeeded)
-	api.HandleFunc("GET /api/ext/pages", s.apiPageGet)
-	api.HandleFunc("PUT /api/ext/pages/{id}", s.apiPagePut)
-	api.HandleFunc("GET /api/ext/pages/{id}/thumb", s.apiPageThumb)
-	api.HandleFunc("GET /api/ext/tags", s.apiTags)
+	for _, rt := range apiRoutes {
+		api.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) { rt.handle(s, w, r) })
+	}
 
 	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the
 	// browser marks as cross-site (Sec-Fetch-Site / Origin), which stops other
@@ -140,9 +131,48 @@ func New(d Deps) (http.Handler, error) {
 	cop := http.NewCrossOriginProtection()
 
 	root := http.NewServeMux()
-	root.Handle("/api/ext/", auth.APIAuth(d.Keys, apiError, d.Logger)(api))
+	root.Handle("/api/ext/", auth.APIAuth(d.Keys, apiError, d.Logger)(inboxOnly(api)))
 	root.Handle("/", cop.Handler(auth.WebAuth(d.WebAuth, d.Users, s.pageError, d.Logger)(site)))
 	return securityHeaders(root), nil
+}
+
+// apiRoutes are the extension API's routes (device keys, /api/ext/*). Tests
+// walk this table, so a new route is checked against Inbox-only keys.
+var apiRoutes = []struct {
+	pattern string
+	handle  func(*server, http.ResponseWriter, *http.Request)
+}{
+	{"GET /api/ext/me", (*server).apiMe},
+	{"GET /api/ext/tree", (*server).apiTreeGet},
+	{"PUT /api/ext/tree", (*server).apiTreePut},
+	{"POST /api/ext/snapshots", (*server).apiSnapshotPost},
+	{inboxRoute, (*server).apiInboxPost},
+	{"GET /api/ext/search", (*server).apiSearch},
+	{"POST /api/ext/captures", (*server).apiCapturePost},
+	{"GET /api/ext/captures/needed", (*server).apiCaptureNeeded},
+	{"GET /api/ext/pages", (*server).apiPageGet},
+	{"PUT /api/ext/pages/{id}", (*server).apiPagePut},
+	{"GET /api/ext/pages/{id}/thumb", (*server).apiPageThumb},
+	{"GET /api/ext/tags", (*server).apiTags},
+}
+
+// inboxRoute is the only route an Inbox-only key may use.
+const inboxRoute = "POST /api/ext/inbox"
+
+// inboxOnly lets an Inbox-only key (a phone Shortcut's) through to
+// POST /api/ext/inbox and nothing else. It's an allow-list: new routes are
+// closed to these keys unless added here, and any other spelling of the
+// path is refused (it fails closed). It runs after APIAuth, so unknown or
+// revoked keys still get 401.
+func inboxOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth.KeyScopeFrom(r.Context()) == apikeys.ScopeInbox && r.Method+" "+r.URL.Path != inboxRoute {
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error": "This key can only save to the Inbox", "reason": "inbox-only-key"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

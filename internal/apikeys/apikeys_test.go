@@ -52,7 +52,7 @@ func TestStore_NoPlaintextKey(t *testing.T) {
 	ctx := context.Background()
 	keys, us, d := setup(t)
 	u, _ := us.Create(ctx, "me@example.com")
-	plain, _, err := keys.Create(ctx, u.ID, "Laptop Firefox")
+	plain, _, err := keys.Create(ctx, u.ID, "Laptop Firefox", ScopeFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestCreate_NameRequired(t *testing.T) {
 	keys, us, _ := setup(t)
 	u, _ := us.Create(ctx, "me@example.com")
 	for _, name := range []string{"", "   ", strings.Repeat("x", 101)} {
-		if _, _, err := keys.Create(ctx, u.ID, name); !errors.Is(err, ErrInvalidName) {
+		if _, _, err := keys.Create(ctx, u.ID, name, ScopeFull); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("name %q: got %v", name, err)
 		}
 	}
@@ -109,7 +109,7 @@ func TestStore_LastUsedThrottled(t *testing.T) {
 	clock := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 	keys.SetClock(func() time.Time { return clock })
 	u, _ := us.Create(ctx, "me@example.com")
-	plain, _, _ := keys.Create(ctx, u.ID, "k")
+	plain, _, _ := keys.Create(ctx, u.ID, "k", ScopeFull)
 
 	lastUsed := func() time.Time {
 		l, _ := keys.List(ctx, u.ID)
@@ -144,12 +144,12 @@ func TestRevoke_OtherOwnerNoRows(t *testing.T) {
 	keys, us, _ := setup(t)
 	a, _ := us.Create(ctx, "a@example.com")
 	b, _ := us.Create(ctx, "b@example.com")
-	bPlain, bKey, _ := keys.Create(ctx, b.ID, "B's key")
+	bPlain, bKey, _ := keys.Create(ctx, b.ID, "B's key", ScopeFull)
 
 	if err := keys.Revoke(ctx, a.ID, bKey.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
-	if _, _, err := keys.Authenticate(ctx, bPlain); err != nil {
+	if _, _, _, err := keys.Authenticate(ctx, bPlain); err != nil {
 		t.Errorf("B's key stopped working: %v", err)
 	}
 	if l, _ := keys.List(ctx, a.ID); len(l) != 0 {
@@ -163,22 +163,57 @@ func TestAuthenticate(t *testing.T) {
 	keys, us, _ := setup(t)
 	us.Bootstrap(ctx, "admin@example.com")
 	u, _ := us.Create(ctx, "me@example.com")
-	plain, k, _ := keys.Create(ctx, u.ID, "k")
+	plain, k, _ := keys.Create(ctx, u.ID, "k", ScopeFull)
 
-	got, gotKey, err := keys.Authenticate(ctx, plain)
+	got, gotKey, _, err := keys.Authenticate(ctx, plain)
 	if err != nil || got.ID != u.ID || got.Email != "me@example.com" || gotKey != k.ID {
 		t.Fatalf("valid key: %+v, %v", got, err)
 	}
 
 	other, _ := Generate()
 	for _, bad := range []string{"", "nope", other} {
-		if _, _, err := keys.Authenticate(ctx, bad); !errors.Is(err, ErrInvalidKey) {
+		if _, _, _, err := keys.Authenticate(ctx, bad); !errors.Is(err, ErrInvalidKey) {
 			t.Errorf("%q: got %v", bad, err)
 		}
 	}
 
 	keys.Revoke(ctx, u.ID, k.ID)
-	if _, _, err := keys.Authenticate(ctx, plain); !errors.Is(err, ErrInvalidKey) {
+	if _, _, _, err := keys.Authenticate(ctx, plain); !errors.Is(err, ErrInvalidKey) {
 		t.Errorf("revoked: got %v", err)
+	}
+}
+
+func TestScope(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	keys, us, _ := setup(t)
+	us.Bootstrap(ctx, "admin@example.com")
+	u, _ := us.Create(ctx, "me@example.com")
+	fullPlain, full, err := keys.Create(ctx, u.ID, "Laptop", ScopeFull)
+	if err != nil || full.Scope != ScopeFull {
+		t.Fatalf("full: %+v %v", full, err)
+	}
+	inboxPlain, inbox, err := keys.Create(ctx, u.ID, "iPhone", ScopeInbox)
+	if err != nil || inbox.Scope != ScopeInbox {
+		t.Fatalf("inbox: %+v %v", inbox, err)
+	}
+	for _, bad := range []Scope{"", "admin", "FULL"} {
+		if _, _, err := keys.Create(ctx, u.ID, "x", bad); !errors.Is(err, ErrInvalidScope) {
+			t.Errorf("scope %q: %v", bad, err)
+		}
+	}
+	list, _ := keys.List(ctx, u.ID)
+	got := map[string]Scope{}
+	for _, k := range list {
+		got[k.Name] = k.Scope
+	}
+	if got["Laptop"] != ScopeFull || got["iPhone"] != ScopeInbox || len(list) != 2 {
+		t.Errorf("list %+v", list)
+	}
+	if _, _, s, err := keys.Authenticate(ctx, fullPlain); err != nil || s != ScopeFull {
+		t.Errorf("authenticate full: %q %v", s, err)
+	}
+	if _, _, s, err := keys.Authenticate(ctx, inboxPlain); err != nil || s != ScopeInbox {
+		t.Errorf("authenticate inbox: %q %v", s, err)
 	}
 }

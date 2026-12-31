@@ -30,6 +30,10 @@ javascript:location.href='https://waymark.example.com/add?url='+encodeURICompone
 
 Install WayMark from Chrome's menu, and it appears in Android's share sheet: share a page from any app, check the filled-in form, and select **Save to Inbox**. See [android.md](android.md).
 
+## Saving from an iPhone or iPad
+
+Build the **Save to WayMark** Shortcut once, with an Inbox-only device key, and it appears in the share sheet. See [ios.md](ios.md).
+
 ## Saving through the API
 
 Clients with a device key can save directly with `POST /api/ext/inbox` (see [sync-api.md](sync-api.md#save-to-the-inbox-post-apiextinbox)).

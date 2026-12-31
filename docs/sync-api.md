@@ -8,6 +8,13 @@ Every request needs a device key (see [devices.md](devices.md)):
 Authorization: Bearer wm_...
 ```
 
+A key is **Full** or **Inbox only** (see [devices.md](devices.md#key-access)). An Inbox-only key may only call `POST /api/ext/inbox`; every other request with it gets:
+
+```
+HTTP/1.1 403 Forbidden
+{"error":"This key can only save to the Inbox","reason":"inbox-only-key"}
+```
+
 The examples below use a local dev build (see [development.md](development.md)) and a key in `$KEY`:
 
 ```sh

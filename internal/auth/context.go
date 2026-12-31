@@ -9,6 +9,7 @@ package auth
 import (
 	"context"
 
+	"github.com/markblandford/waymark/internal/apikeys"
 	"github.com/markblandford/waymark/internal/users"
 )
 
@@ -42,4 +43,20 @@ func WithDevice(ctx context.Context, keyID int64) context.Context {
 func DeviceFrom(ctx context.Context) (int64, bool) {
 	id, ok := ctx.Value(deviceKey{}).(int64)
 	return id, ok
+}
+
+// scopeKey is the context key for the authenticating device key's scope.
+type scopeKey struct{}
+
+// WithKeyScope returns a copy of ctx carrying the scope of the device key
+// that authenticated the request.
+func WithKeyScope(ctx context.Context, s apikeys.Scope) context.Context {
+	return context.WithValue(ctx, scopeKey{}, s)
+}
+
+// KeyScopeFrom returns the authenticating device key's scope, or "" if the
+// request didn't come through the extension API.
+func KeyScopeFrom(ctx context.Context) apikeys.Scope {
+	s, _ := ctx.Value(scopeKey{}).(apikeys.Scope)
+	return s
 }

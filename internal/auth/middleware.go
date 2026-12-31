@@ -95,7 +95,7 @@ func APIAuth(keys *apikeys.Store, onError ErrorFunc, log *slog.Logger) Middlewar
 				onError(w, r, http.StatusUnauthorized, "unauthorized")
 				return
 			}
-			u, keyID, err := keys.Authenticate(r.Context(), strings.TrimSpace(key))
+			u, keyID, scope, err := keys.Authenticate(r.Context(), strings.TrimSpace(key))
 			if errors.Is(err, apikeys.ErrInvalidKey) {
 				onError(w, r, http.StatusUnauthorized, "unauthorized")
 				return
@@ -105,7 +105,7 @@ func APIAuth(keys *apikeys.Store, onError ErrorFunc, log *slog.Logger) Middlewar
 				onError(w, r, http.StatusInternalServerError, "internal error")
 				return
 			}
-			ctx := WithDevice(WithUser(r.Context(), u), keyID)
+			ctx := WithKeyScope(WithDevice(WithUser(r.Context(), u), keyID), scope)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

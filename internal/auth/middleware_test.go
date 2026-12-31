@@ -24,7 +24,7 @@ func TestAPIAuth_DeviceInContext(t *testing.T) {
 	defer d.Close()
 	u, _ := users.NewStore(d).Create(ctx, "me@example.com")
 	keys := apikeys.NewStore(d)
-	plain, k, _ := keys.Create(ctx, u.ID, "Laptop Firefox")
+	plain, k, _ := keys.Create(ctx, u.ID, "Laptop Firefox", apikeys.ScopeFull)
 
 	var gotUser users.User
 	var gotKey int64

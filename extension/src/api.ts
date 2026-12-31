@@ -7,7 +7,7 @@ export const TIMEOUT_MS = 15_000;
 export type Result<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'stale'; current: number; body?: Record<string, unknown> } // 409: the base is not the current version
-  | { kind: 'unauthorized' } // 401: missing, unknown or revoked key
+  | { kind: 'unauthorized'; inboxOnly?: true } // 401: missing, unknown or revoked key; 403 inboxOnly: a phone Shortcut's key
   | { kind: 'rejected'; status: number; message: string } // 400, 413, 415: the server refused the request
   | { kind: 'unreachable'; message: string }; // network failure, timeout or 5xx
 
@@ -130,6 +130,11 @@ export function makeClient(o: ClientOptions): Client {
     switch (res.status) {
       case 401:
         return { kind: 'unauthorized' };
+      case 403:
+        // An Inbox-only key (made for a phone Shortcut) can't sync, search or
+        // read pages. Treated as a key that isn't accepted, with a reason.
+        if (json.reason === 'inbox-only-key') return { kind: 'unauthorized', inboxOnly: true };
+        return { kind: 'unreachable', message: `The server returned an error (${res.status}).` };
       case 409:
         return { kind: 'stale', current: Number(json.current), body: json };
       case 400:

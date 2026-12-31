@@ -6,6 +6,7 @@
 <div class="notice" id="new-key-panel">
   <p><strong>Copy this key now.</strong> It is shown only once and cannot be retrieved later.</p>
   <code class="key" id="new-key">{{.}}</code>
+  {{if eq (printf "%s" $.Data.NewScope) "inbox"}}<p>Use this key in the <strong>Save to WayMark Shortcut</strong> on your iPhone (see the iOS guide in WayMark's docs). It can only save to your Inbox.</p>{{end}}
 </div>
 {{end}}
 
@@ -14,17 +15,23 @@
 <h2>Add a device</h2>
 <form method="post" action="/devices">
   <label>Name <input name="name" value="{{.Data.Name}}" placeholder="Laptop Firefox" maxlength="100" required></label>
+  <fieldset class="access">
+    <legend>Access</legend>
+    <label class="choice"><input type="radio" name="scope" value="full"{{if ne (printf "%s" .Data.Scope) "inbox"}} checked{{end}}> <span><strong>Full</strong> <small>for the browser extension: sync, search and pages</small></span></label>
+    <label class="choice"><input type="radio" name="scope" value="inbox"{{if eq (printf "%s" .Data.Scope) "inbox"}} checked{{end}}> <span><strong>Inbox only</strong> <small>for a phone Shortcut: can only save to the Inbox</small></span></label>
+  </fieldset>
   <button type="submit">Create key</button>
 </form>
 
 <h2>Active keys</h2>
 {{if .Data.Keys}}
 <table>
-  <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+  <thead><tr><th>Name</th><th>Access</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Keys}}
     <tr>
       <td>{{.Name}}</td>
+      <td>{{if eq (printf "%s" .Scope) "inbox"}}Inbox only{{else}}Full{{end}}</td>
       <td><code>{{.Prefix}}…</code></td>
       <td>{{when .CreatedAt}}</td>
       <td>{{when .LastUsedAt}}</td>

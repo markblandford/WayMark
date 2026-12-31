@@ -32,6 +32,9 @@ test('push maps every response kind', async () => {
     [400, { error: 'toolbar[0]: bookmark has no url' }, { kind: 'rejected', status: 400, message: 'toolbar[0]: bookmark has no url' }],
     [413, { error: 'tree is larger than 10 MiB' }, { kind: 'rejected', status: 413, message: 'tree is larger than 10 MiB' }],
     [502, {}, { kind: 'unreachable', message: 'The server returned an error (502).' }],
+    // An Inbox-only key (a phone Shortcut's) is not a key this browser can use.
+    [403, { error: 'This key can only save to the Inbox', reason: 'inbox-only-key' }, { kind: 'unauthorized', inboxOnly: true }],
+    [403, { error: 'forbidden' }, { kind: 'unreachable', message: 'The server returned an error (403).' }],
   ];
   for (const [status, body, want] of cases) {
     assert.deepEqual(await client(answering(status, body)).push(4, roots), want, `status ${status}`);

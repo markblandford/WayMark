@@ -43,7 +43,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) newKey(userID int64, name string) int64 {
 	f.t.Helper()
-	_, k, err := f.keys.Create(context.Background(), userID, name)
+	_, k, err := f.keys.Create(context.Background(), userID, name, apikeys.ScopeFull)
 	if err != nil {
 		f.t.Fatal(err)
 	}

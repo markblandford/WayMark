@@ -39,6 +39,20 @@ var (
 	// ErrInvalidKey covers every reason a presented key is refused. Callers
 	// must not tell the client which check failed.
 	ErrInvalidKey = errors.New("invalid API key")
+	// ErrInvalidScope is a scope other than ScopeFull or ScopeInbox.
+	ErrInvalidScope = errors.New("choose Full or Inbox only")
+)
+
+// Scope is what a key may do. It's chosen when the key is created and never
+// changes.
+type Scope string
+
+const (
+	// ScopeFull is for the browser extension: sync, search, pages.
+	ScopeFull Scope = "full"
+	// ScopeInbox is for a phone Shortcut: it may only save to the Inbox
+	// (enforced by internal/web's inboxOnly allow-list).
+	ScopeInbox Scope = "inbox"
 )
 
 // Key is a stored key's metadata. The key itself is never stored.
@@ -49,6 +63,7 @@ type Key struct {
 	Prefix     string // e.g. "wm_AbCdEfGh…" for display
 	CreatedAt  time.Time
 	LastUsedAt time.Time // zero if never used
+	Scope      Scope
 }
 
 // Generate returns a new random key.
@@ -94,10 +109,13 @@ func (s *Store) stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) 
 
 // Create issues a key for userID. The returned string is the only time the
 // full key exists outside the client.
-func (s *Store) Create(ctx context.Context, userID int64, name string) (string, Key, error) {
+func (s *Store) Create(ctx context.Context, userID int64, name string, scope Scope) (string, Key, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > MaxNameLen {
 		return "", Key{}, ErrInvalidName
+	}
+	if scope != ScopeFull && scope != ScopeInbox {
+		return "", Key{}, ErrInvalidScope
 	}
 	plain, err := Generate()
 	if err != nil {
@@ -109,11 +127,12 @@ func (s *Store) Create(ctx context.Context, userID int64, name string) (string, 
 		Name:      name,
 		Prefix:    plain[:len(Prefix)+shownPrefix],
 		CreatedAt: now.UTC().Truncate(time.Second),
+		Scope:     scope,
 	}
 	err = s.db.QueryRowContext(ctx,
-		`INSERT INTO api_keys (user_id, name, hash, prefix, created_at)
-		 VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		userID, k.Name, Hash(plain), k.Prefix, s.stamp(now)).Scan(&k.ID)
+		`INSERT INTO api_keys (user_id, name, hash, prefix, created_at, scope)
+		 VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+		userID, k.Name, Hash(plain), k.Prefix, s.stamp(now), string(scope)).Scan(&k.ID)
 	if err != nil {
 		return "", Key{}, err
 	}
@@ -123,7 +142,7 @@ func (s *Store) Create(ctx context.Context, userID int64, name string) (string, 
 // List returns userID's active (unrevoked) keys, newest first.
 func (s *Store) List(ctx context.Context, userID int64) ([]Key, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, user_id, name, prefix, created_at, COALESCE(last_used_at, '')
+		`SELECT id, user_id, name, prefix, created_at, COALESCE(last_used_at, ''), scope
 		 FROM api_keys WHERE user_id = ? AND revoked_at IS NULL
 		 ORDER BY created_at DESC, id DESC`, userID)
 	if err != nil {
@@ -134,7 +153,7 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Key, error) {
 	for rows.Next() {
 		var k Key
 		var created, used string
-		if err := rows.Scan(&k.ID, &k.UserID, &k.Name, &k.Prefix, &created, &used); err != nil {
+		if err := rows.Scan(&k.ID, &k.UserID, &k.Name, &k.Prefix, &created, &used, &k.Scope); err != nil {
 			return nil, err
 		}
 		k.CreatedAt, _ = time.Parse(time.RFC3339, created)
@@ -162,24 +181,25 @@ func (s *Store) Revoke(ctx context.Context, userID, keyID int64) error {
 }
 
 // Authenticate returns the owner of an active key whose owner is enabled,
-// plus the key's ID, and records the use. Any failure is ErrInvalidKey (or a
+// plus the key's ID and scope, and records the use. Any failure is ErrInvalidKey (or a
 // database error).
-func (s *Store) Authenticate(ctx context.Context, key string) (users.User, int64, error) {
+func (s *Store) Authenticate(ctx context.Context, key string) (users.User, int64, Scope, error) {
 	if !WellFormed(key) {
-		return users.User{}, 0, ErrInvalidKey
+		return users.User{}, 0, "", ErrInvalidKey
 	}
 	var u users.User
 	var keyID int64
+	var scope Scope
 	err := s.db.QueryRowContext(ctx,
-		`SELECT k.id, u.id, u.email, u.is_admin
+		`SELECT k.id, k.scope, u.id, u.email, u.is_admin
 		 FROM api_keys k JOIN users u ON u.id = k.user_id
 		 WHERE k.hash = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL`,
-		Hash(key)).Scan(&keyID, &u.ID, &u.Email, &u.IsAdmin)
+		Hash(key)).Scan(&keyID, &scope, &u.ID, &u.Email, &u.IsAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
-		return users.User{}, 0, ErrInvalidKey
+		return users.User{}, 0, "", ErrInvalidKey
 	}
 	if err != nil {
-		return users.User{}, 0, err
+		return users.User{}, 0, "", err
 	}
 
 	// Only write if the stored time is older than the resolution. RFC 3339
@@ -190,7 +210,7 @@ func (s *Store) Authenticate(ctx context.Context, key string) (users.User, int64
 		 WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
 		s.stamp(now), keyID, s.stamp(now.Add(-lastUsedResolution)))
 	if err != nil {
-		return users.User{}, 0, err
+		return users.User{}, 0, "", err
 	}
-	return u, keyID, nil
+	return u, keyID, scope, nil
 }
