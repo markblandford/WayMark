@@ -49,12 +49,17 @@ The Pages list SHALL show the user's labels as a tree, each with the number of d
 - **THEN** "Work" shows 4 and "Work › Go" shows 3
 
 ### Requirement: Domains list
-The web view SHALL list the registrable domains of the user's pages with their page counts, most pages first, each linking to the Pages list filtered by that domain.
+The web view SHALL list the registrable domains of the user's bookmarked pages with their page counts, most pages first, each linking to the Pages list filtered by that domain. Removed pages SHALL NOT be counted.
 
 #### Scenario: Pages by domain
 - **GIVEN** pages on `pkg.go.dev`, `go.dev` and `bbc.co.uk`
 - **WHEN** the user opens Domains and selects `go.dev`
 - **THEN** Domains shows `go.dev` with 2 and `bbc.co.uk` with 1, and the filtered list shows the two go.dev pages
+
+#### Scenario: Removed pages not counted
+- **GIVEN** a bookmarked page and a removed page on `go.dev`
+- **WHEN** the user opens Domains
+- **THEN** `go.dev` is shown with 1
 
 ### Requirement: Browse the tree
 The web view SHALL show the current bookmark tree folder by folder: the roots first, then a selected folder's direct contents (folders, bookmarks and separators) in order, with the path to it. A bookmark with a page SHALL link to that page. Asking for a folder that does not exist in the current tree SHALL answer 404.

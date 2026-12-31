@@ -7,7 +7,7 @@ Lets a user find their pages by words from anything WayMark knows about them: ti
 ## Requirements
 
 ### Requirement: What search covers
-A search SHALL match a page by its bookmark title, fetched and captured titles, URL, domain and host, notes, tags, labels, fetched description, captured excerpt and captured page text. Pages with and without bookmarks SHALL be searched. A search SHALL only ever return the searching user's pages.
+A search SHALL match a page by its bookmark title, fetched and captured titles, URL, domain and host, notes, tags, labels, fetched description, captured excerpt and captured page text. The search box SHALL search bookmarked pages; removed pages (see the Removed area) SHALL be left out of its results, which SHALL end with a link to "Also N matches in Removed" when removed pages match too. A search SHALL only ever return the searching user's pages.
 
 #### Scenario: Found by a note
 - **GIVEN** a page titled "Release notes" whose note says "the migration took four hours"
@@ -22,7 +22,7 @@ A search SHALL match a page by its bookmark title, fetched and captured titles, 
 #### Scenario: Kept page without bookmarks
 - **GIVEN** a page that is no longer bookmarked but has the note "salary review"
 - **WHEN** the user searches `salary`
-- **THEN** the page is listed, marked as not bookmarked
+- **THEN** the page is not among the results, and a final line "Also 1 match in Removed" links to it in Removed
 
 #### Scenario: Another user's pages never match
 - **GIVEN** another user has a page whose title contains "kubernetes"

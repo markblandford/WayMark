@@ -97,7 +97,7 @@ A user SHALL be able to give a page any number of flat tags, entered as a comma-
 - **THEN** the page has the tags "Go", "learning" and "Reading"
 
 ### Requirement: Pages list and filters
-The web view SHALL list the user's pages by title, showing each page's domain, labels, tags and whether it is bookmarked. It SHALL filter by one label (including sub-folders), one tag (ignoring case), one domain, "not bookmarked" and a search query, all of which can be combined so that a page must match every active filter, and SHALL show each active filter as a chip that removes it. The tag list SHALL only be shown once the user has used tags.
+The web view SHALL list the user's bookmarked pages by title, showing each page's domain, labels and tags; pages that are no longer bookmarked are listed under Removed instead. It SHALL filter by one label (including sub-folders), one tag (ignoring case), one domain and a search query, all of which can be combined so that a page must match every active filter, and SHALL show each active filter as a chip that removes it. The tag list SHALL only be shown once the user has used tags.
 
 #### Scenario: Filter by tag
 - **GIVEN** pages tagged "Go" and pages without that tag
@@ -105,8 +105,9 @@ The web view SHALL list the user's pages by title, showing each page's domain, l
 - **THEN** only the pages tagged "Go" are listed
 
 #### Scenario: Filter not bookmarked
-- **WHEN** the user filters by "not bookmarked"
-- **THEN** only kept pages whose URL is not in the current tree are listed
+- **GIVEN** a page kept for its note after its last bookmark was removed
+- **WHEN** the user opens Pages
+- **THEN** the page is not listed, and the sidebar links to Removed, where it is
 
 #### Scenario: Combine label and domain
 - **GIVEN** pages under "Work" on `go.dev` and on `example.com`, and a page on `go.dev` under "Personal"

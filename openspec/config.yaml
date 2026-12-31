@@ -58,6 +58,9 @@ context: |
   - Pages follow the current tree in the same transaction as every version write. A page without
     bookmarks is kept only while it has a note: tags, captures and fetched details never keep a page
     (decided at capture). The rule lives in one place (pages.hasContent); don't widen it without asking.
+  - Such pages live in the Removed area (specs/removed-pages): every list, count and search shows bookmarked
+    pages unless it explicitly asks for removed ones (Filter.Removed, applied in pages.filterSQL); the
+    search box ends with "Also N matches in Removed". Removed pages are never deleted automatically.
   - URL normalisation is conservative: lowercase scheme/host, drop default port, empty path -> "/",
     strip known tracking params. Keep fragments, http vs https and everything else. Store the rule version with each key.
   - Store exact host and registrable domain (Public Suffix List); list by registrable domain.
