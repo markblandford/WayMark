@@ -25,12 +25,12 @@ The extension SHALL map the browser's bookmark roots onto WayMark's roots as fol
 - **THEN** that folder is left out and the status warns that it was not backed up
 
 ### Requirement: When backups run
-The extension SHALL attempt a push only when bookmarks are created, changed, moved or deleted by the user (waiting until about 30 seconds after the last change) and when the user chooses "Sync now". It SHALL NOT push on a timer or when the browser starts, and SHALL NOT attempt pushes until settings are saved, or while a conflict is waiting for the user's choice.
+The extension SHALL attempt a push only when bookmarks are created, changed, moved or deleted by the user (waiting until about 3 seconds after the last change, or about 30 seconds if the browser suspends the extension first) and when the user chooses "Sync now". It SHALL NOT push on a timer or when the browser starts, and SHALL NOT attempt pushes until settings are saved, or while a conflict is waiting for the user's choice.
 
 #### Scenario: Several quick edits
 - **GIVEN** settings are saved
-- **WHEN** the user makes five bookmark edits within ten seconds
-- **THEN** one push is attempted about 30 seconds after the last edit
+- **WHEN** the user makes five bookmark edits, each less than 3 seconds after the one before
+- **THEN** one push is attempted about 3 seconds after the last edit
 
 #### Scenario: Browser starts without changes
 - **GIVEN** settings are saved and no bookmarks change
@@ -41,6 +41,11 @@ The extension SHALL attempt a push only when bookmarks are created, changed, mov
 - **GIVEN** no settings are saved
 - **WHEN** bookmarks change
 - **THEN** no request is sent to any server
+
+#### Scenario: A new bookmark reaches WayMark quickly
+- **GIVEN** settings are saved
+- **WHEN** the user bookmarks a page and changes nothing else
+- **THEN** the bookmark is sent to WayMark about 3 seconds later, without "Sync now"
 
 ### Requirement: Push with the last known version
 Each push SHALL send the mapped tree with the version this install last synced as its base, and SHALL remember the version the server answers with. An install that has never synced SHALL follow first sync (see bookmark-sync) instead of pushing without a base.

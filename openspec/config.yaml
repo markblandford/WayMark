@@ -43,6 +43,8 @@ context: |
     - All sync work runs in the background script, asynchronously; event handlers (focus,
       bookmark changes) only schedule work and return immediately.
     - Every request has a timeout; one sync runs at a time; extra triggers coalesce.
+    - Local bookmark changes are pushed about 3 s after the last one (a plain timer), with a 30 s alarm
+      as backup in case the worker is suspended (alarms can't be shorter).
     - Applying a pulled tree makes the smallest set of native changes (not delete-and-recreate),
       in small batches, and ignores the bookmark events its own changes cause.
   - The server's only own change to the tree is adding to the "WayMark Inbox" folder (web view and
@@ -74,7 +76,9 @@ context: |
     including ignored sites. Automatic capture is an opt-in switch that requests optional all-sites access:
     once per bookmarked page without a capture, never in private windows or on ignored sites, and only
     bookmarked addresses are ever sent to the server. An automatic capture never replaces a click capture.
-  - Notes and tags in the popup are still to come (next change).
+  - Notes and tags in the popup (built, specs/popup-notes): only for bookmarked pages; unsaved text is a
+    per-browser draft (30 days). Every note/tag save, from any client, carries the page's edit count
+    (pages.edits) and is refused with the current values if it moved: never let a save skip that check.
   - The server fetches each new page's title, description and favicon once in the background
     (internal/fetch + pages.Worker; built), never screenshots or page text yet. Fetched details are not
     content: they never keep a page alive. The bookmark title stays primary.
