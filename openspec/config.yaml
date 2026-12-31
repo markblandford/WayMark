@@ -106,6 +106,10 @@ context: |
   - One user now, maybe a few trusted people later: every record has an owner and every query is scoped to it.
   - Handlers get the user from the request context (resolved by auth middleware), never from request input.
   - Web routes sit behind Cloudflare Access; /api/ext/* bypasses it and must be authenticated by device key.
+  - Device keys are Full or Inbox only (api_keys.scope, fixed at creation). Inbox-only keys (phone Shortcuts) reach
+    only POST /api/ext/inbox through the inboxOnly allow-list; every API route goes in the apiRoutes table so tests
+    check it against them. Never add a route that bypasses the table. Rolling back past migration 14 needs those keys revoked.
+  - iOS saving is a hand-built Shortcut documented in docs/ios.md (no signed .shortcut file).
   - Dev-only behaviour lives behind the "dev" build tag; production builds must not contain it.
 
   Look and feel (details in specs/look-and-feel, docs/development.md "Look and feel"):
