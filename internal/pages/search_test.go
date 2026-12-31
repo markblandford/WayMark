@@ -122,10 +122,15 @@ func TestSearch_KeptPage(t *testing.T) {
 	p, _ := f.byKey("https://hr.example/")
 	f.saveCurrent(context.Background(), f.userID, p.ID, "salary review", nil)
 	f.sync(f.userID)
-	rs := f.search("salary")
-	wantTitles(t, "kept", rs, "HR portal")
+	// The search box leaves removed pages out; searching Removed finds it.
+	wantTitles(t, "default", f.search("salary"))
+	rs := f.search("salary", Filter{Removed: true})
+	wantTitles(t, "in Removed", rs, "HR portal")
 	if len(rs) == 1 && rs[0].Bookmarked {
 		t.Error("kept page shown as bookmarked")
+	}
+	if n, _ := f.store.CountSearch(context.Background(), f.userID, Filter{Query: "salary", Removed: true}); n != 1 {
+		t.Errorf("count in Removed: %d", n)
 	}
 }
 

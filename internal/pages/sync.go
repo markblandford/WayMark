@@ -96,6 +96,7 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 			title = excluded.title,
 			rule_version = excluded.rule_version,
 			bookmarked = 1,
+			removed_at = NULL,
 			updated_at = CASE WHEN pages.title <> excluded.title OR pages.bookmarked = 0
 			                  THEN excluded.updated_at ELSE pages.updated_at END
 		RETURNING id`)
@@ -139,7 +140,7 @@ func SyncTx(ctx context.Context, tx *sql.Tx, userID int64, bookmarks []Bookmark,
 			return err
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE pages SET bookmarked = 0, updated_at = ? WHERE id = ? AND bookmarked = 1`, stamp, id); err != nil {
+			`UPDATE pages SET bookmarked = 0, removed_at = ?, updated_at = ? WHERE id = ? AND bookmarked = 1`, stamp, stamp, id); err != nil {
 			return err
 		}
 	}

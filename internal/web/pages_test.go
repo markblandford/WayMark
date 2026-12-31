@@ -43,8 +43,10 @@ func (e *env) pushPages(roots string) string {
 
 func (e *env) pageID(key string) string {
 	e.t.Helper()
-	l, _ := pages.NewStore(e.db).List(context.Background(), e.friend.ID, pages.Filter{})
-	for _, p := range l {
+	ps := pages.NewStore(e.db)
+	l, _ := ps.List(context.Background(), e.friend.ID, pages.Filter{})
+	removed, _ := ps.List(context.Background(), e.friend.ID, pages.Filter{Removed: true})
+	for _, p := range append(l, removed...) {
 		if p.Key == key {
 			return itoa(p.ID)
 		}
@@ -93,9 +95,17 @@ func TestPagesList_FilterNotBookmarked(t *testing.T) {
 	e.web("POST", "/pages/"+e.pageID("https://z.example/"), "friend@example.com", e.withEdits(e.pageID("https://z.example/"), url.Values{"notes": {"keep me"}}))
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"base":1,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}`)
 	want(t, r, 200)
-	rows := tableRows(e.web("GET", "/pages?bookmarked=no", "friend@example.com", nil).body)
-	if len(rows) != 1 || !strings.Contains(rows[0], "zebra") || !strings.Contains(rows[0], "not bookmarked") {
-		t.Fatalf("rows: %v", rows)
+	// It leaves Pages (the old ?bookmarked=no filter is ignored) for Removed.
+	for _, path := range []string{"/pages", "/pages?bookmarked=no"} {
+		for _, row := range tableRows(e.web("GET", path, "friend@example.com", nil).body) {
+			if strings.Contains(row, "zebra") {
+				t.Errorf("%s lists the removed page", path)
+			}
+		}
+	}
+	rows := tableRows(e.web("GET", "/removed", "friend@example.com", nil).body)
+	if len(rows) != 1 || !strings.Contains(rows[0], "zebra") || !strings.Contains(rows[0], "keep me") {
+		t.Fatalf("removed rows: %v", rows)
 	}
 }
 
@@ -192,10 +202,10 @@ func TestPageSave_UnbookmarkedEmptiedIsRemoved(t *testing.T) {
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"base":1,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}`)
 	want(t, r, 200)
 	r = e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {""}}))
-	if r.code != 303 || r.loc != "/pages?deleted=1" {
+	if r.code != 303 || r.loc != "/removed?deleted=1" {
 		t.Fatalf("%d %s", r.code, r.loc)
 	}
-	want(t, e.web("GET", r.loc, "friend@example.com", nil), 200, "was removed")
+	want(t, e.web("GET", r.loc, "friend@example.com", nil), 200, "Deleted. A page without bookmarks is kept only while it has a note.")
 }
 
 // withEdits adds a page's current edit count to a page-form post, as a form

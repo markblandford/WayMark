@@ -7,7 +7,11 @@
 {{if .Bookmarked}}
 <p>Bookmarked in: {{range $i, $l := .Locations}}{{if $i}}; {{end}}{{$l}}{{end}}</p>
 {{else}}
-<p><em>Not bookmarked.</em> Kept because it has a note.</p>
+<div class="notice removed" role="status">
+  <p>This page's bookmark was removed{{if not .RemovedAt.IsZero}} on {{when .RemovedAt}}{{end}}. It's kept in <a href="/removed">Removed</a> because it has a note.</p>
+  <form method="post" action="/pages/{{.ID}}/rebookmark" class="inline"><button type="submit">Bookmark again</button></form>
+  <a href="/pages/{{.ID}}/delete">Delete</a>
+</div>
 {{end}}
 {{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
 
@@ -43,6 +47,7 @@
 {{end}}
 
 {{if .Data.Saved}}<p class="notice" role="status">Saved.</p>{{end}}
+{{if .Data.Rebookmarked}}<p class="notice" role="status">Bookmarked again: it's in the WayMark Inbox folder, and your browsers get it at their next sync.</p>{{end}}
 {{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 
 {{with .Data.Conflict}}

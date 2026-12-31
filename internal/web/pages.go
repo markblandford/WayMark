@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/markblandford/waymark/internal/pages"
+	"github.com/markblandford/waymark/internal/tree"
 )
 
 var linkRE = regexp.MustCompile(`https?://[^\s<>"']+`)
@@ -44,12 +45,14 @@ type navLink struct {
 }
 
 type pagesData struct {
-	Pages   []pages.Result
-	Labels  []navLink
-	Tags    []navLink
-	Filter  pages.Filter
-	Chips   []chip
-	Deleted bool
+	Pages  []pages.Result
+	Labels []navLink
+	Tags   []navLink
+	Filter pages.Filter
+	Chips  []chip
+
+	RemovedCount int // pages in the Removed area (sidebar)
+	AlsoRemoved  int // removed pages that also match the search
 }
 
 // filterFromQuery reads the combined filter: label (repeated, one folder name
@@ -62,11 +65,10 @@ func filterFromQuery(q url.Values) pages.Filter {
 		}
 	}
 	return pages.Filter{
-		Label:         label,
-		Tag:           strings.TrimSpace(q.Get("tag")),
-		Domain:        strings.TrimSpace(q.Get("domain")),
-		NotBookmarked: q.Get("bookmarked") == "no",
-		Query:         strings.TrimSpace(q.Get("q")),
+		Label:  label,
+		Tag:    strings.TrimSpace(q.Get("tag")),
+		Domain: strings.TrimSpace(q.Get("domain")),
+		Query:  strings.TrimSpace(q.Get("q")),
 	}
 }
 
@@ -143,31 +145,43 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 	if f.Domain != "" {
 		chips = append(chips, chip{"Domain: " + f.Domain, pagesHref(q, "domain")})
 	}
-	if f.NotBookmarked {
-		chips = append(chips, chip{"Not bookmarked", pagesHref(q, "bookmarked")})
-	}
 	var tagLinks []navLink
 	for _, t := range tags {
 		tagLinks = append(tagLinks, navLink{Name: t, Href: pagesHref(q, "tag", t), Active: strings.EqualFold(t, f.Tag)})
 	}
+	removed, err := s.Pages.CountRemoved(ctx, userID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	// "Also N matches in Removed": removed pages are left out of results,
+	// but a search never silently misses a note.
+	var alsoRemoved int
+	if f.Query != "" {
+		if alsoRemoved, err = s.Pages.CountSearch(ctx, userID, pages.Filter{Query: f.Query, Removed: true}); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
 	s.render(w, r, http.StatusOK, "pages.html", "Pages", pagesData{
 		Pages: list, Labels: labelLinks(labels, q, f.Label), Tags: tagLinks, Filter: f, Chips: chips,
-		Deleted: q.Get("deleted") == "1",
+		RemovedCount: removed, AlsoRemoved: alsoRemoved,
 	})
 }
 
 type pageData struct {
-	Page        pages.Page
-	Edits       int64               // the edit count the form starts from
-	Focus       string              // "note" or "tags": the field to put the cursor in (?edit=)
-	Conflict    *pages.ChangedError // the current note and tags, after a refused save
-	IgnoreLinks []navLink
-	Fetching    bool   // fetching is on (shows "Fetch again")
-	Fetched     string // outcome of "Fetch again", if just done
-	Notes       string // form value (re-filled after an error)
-	Tags        string
-	Saved       bool
-	Error       string
+	Page         pages.Page
+	Edits        int64               // the edit count the form starts from
+	Focus        string              // "note" or "tags": the field to put the cursor in (?edit=)
+	Rebookmarked bool                // just bookmarked again from Removed
+	Conflict     *pages.ChangedError // the current note and tags, after a refused save
+	IgnoreLinks  []navLink
+	Fetching     bool   // fetching is on (shows "Fetch again")
+	Fetched      string // outcome of "Fetch again", if just done
+	Notes        string // form value (re-filled after an error)
+	Tags         string
+	Saved        bool
+	Error        string
 }
 
 func (s *server) pageID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -196,7 +210,7 @@ func (s *server) pageView(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "page.html", p.DisplayTitle(), pageData{
 		Page: p, Notes: p.Notes, Tags: strings.Join(p.Tags, ", "), Saved: r.URL.Query().Get("saved") == "1",
 		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"), IgnoreLinks: ignoreLinks(p), Edits: p.Edits,
-		Focus: editFocus(r.URL.Query().Get("edit")),
+		Focus: editFocus(r.URL.Query().Get("edit")), Rebookmarked: r.URL.Query().Get("rebookmarked") == "1",
 	})
 }
 
@@ -246,7 +260,7 @@ func (s *server) pageSave(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.serverError(w, r, err)
 	case deleted:
-		http.Redirect(w, r, "/pages?deleted=1", http.StatusSeeOther)
+		http.Redirect(w, r, "/removed?deleted=1", http.StatusSeeOther)
 	default:
 		http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10)+"?saved=1", http.StatusSeeOther)
 	}
@@ -302,4 +316,111 @@ func editFocus(v string) string {
 		return v
 	}
 	return ""
+}
+
+// notePreview is the start of a note for lists: up to 200 characters, cut
+// at a word, on one line.
+func notePreview(note string) string {
+	s := strings.Join(strings.Fields(note), " ")
+	if r := []rune(s); len(r) > 200 {
+		cut := string(r[:200])
+		if i := strings.LastIndex(cut, " "); i > 100 {
+			cut = cut[:i]
+		}
+		return cut + "…"
+	}
+	return s
+}
+
+type removedData struct {
+	Pages   []pages.Result
+	Query   string
+	Count   int
+	Deleted bool
+}
+
+// removedList is the Removed area: pages whose bookmarks are gone but which
+// are kept for their note, most recently removed first, or matching ?q=.
+func (s *server) removedList(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if pages.ParseQuery(q).Empty() {
+		q = ""
+	}
+	userID := currentUser(r).ID
+	list, err := s.Pages.Search(r.Context(), userID, pages.Filter{Removed: true, Query: q}, 0)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	n, err := s.Pages.CountRemoved(r.Context(), userID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "removed.html", "Removed", removedData{Pages: list, Query: q, Count: n, Deleted: r.URL.Query().Get("deleted") == "1"})
+}
+
+// rebookmark saves a removed page's address to the WayMark Inbox; the new
+// version bookmarks the page again in the same transaction.
+func (s *server) rebookmark(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.pageID(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.Pages.Get(r.Context(), currentUser(r).ID, id)
+	if errors.Is(err, pages.ErrNotFound) {
+		s.pageError(w, r, http.StatusNotFound, "No such page.")
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if !p.Bookmarked {
+		if _, err := s.saveToInbox(r, tree.InboxWeb, 0, p.Key, p.Title); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+	http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10)+"?rebookmarked=1", http.StatusSeeOther)
+}
+
+// deleteConfirm asks before deleting a removed page. It changes nothing.
+func (s *server) deleteConfirm(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.pageID(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.Pages.Get(r.Context(), currentUser(r).ID, id)
+	if errors.Is(err, pages.ErrNotFound) {
+		s.pageError(w, r, http.StatusNotFound, "No such page.")
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if p.Bookmarked {
+		s.pageError(w, r, http.StatusConflict, "Only removed pages can be deleted here. Remove the bookmark in your browser first.")
+		return
+	}
+	s.render(w, r, http.StatusOK, "delete_confirm.html", "Delete "+p.DisplayTitle(), p)
+}
+
+func (s *server) deletePage(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.pageID(w, r)
+	if !ok {
+		return
+	}
+	err := s.Pages.DeleteRemoved(r.Context(), currentUser(r).ID, id)
+	switch {
+	case errors.Is(err, pages.ErrNotFound):
+		s.pageError(w, r, http.StatusNotFound, "No such page.")
+	case errors.Is(err, pages.ErrBookmarked):
+		s.pageError(w, r, http.StatusConflict, "Only removed pages can be deleted here. Remove the bookmark in your browser first.")
+	case err != nil:
+		s.serverError(w, r, err)
+	default:
+		http.Redirect(w, r, "/removed?deleted=1", http.StatusSeeOther)
+	}
 }

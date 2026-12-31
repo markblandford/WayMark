@@ -47,6 +47,8 @@ type Page struct {
 
 	Capture *CaptureInfo // what the extension captured, if anything
 	Edits   int64        // how often its note or tags were saved (see Save)
+
+	RemovedAt time.Time // when its last bookmark went (zero while bookmarked)
 }
 
 // CaptureInfo describes a page's capture (its images are served separately).
@@ -78,7 +80,7 @@ const pageCols = `p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.no
 	COALESCE(NULLIF(c.title, ''), f.title, ''), COALESCE(NULLIF(c.excerpt, ''), f.description, ''),
 	COALESCE(f.status, ''), COALESCE(f.error, ''),
 	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host),
-	` + ignoredSQL + `, COALESCE(c.kind, ''), COALESCE(c.captured_at, ''), p.edits`
+	` + ignoredSQL + `, COALESCE(c.kind, ''), COALESCE(c.captured_at, ''), p.edits, COALESCE(p.removed_at, '')`
 
 // pageJoins are the tables pageCols reads besides pages p (never the
 // capture BLOBs, which have their own routes).
@@ -96,17 +98,21 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
 // Filter narrows List. Active filters combine: a page must match them all.
 type Filter struct {
-	Label         []string // folder names; matches the label and every label below it
-	Tag           string   // matched ignoring case; "" for any
-	Domain        string   // registrable domain
-	NotBookmarked bool
-	Query         string // search words (see ParseQuery); used by Search, ignored by List
+	Label   []string // folder names; matches the label and every label below it
+	Tag     string   // matched ignoring case; "" for any
+	Domain  string   // registrable domain
+	Removed bool     // pages whose bookmarks are gone (the Removed area) instead of bookmarked ones
+	Query   string   // search words (see ParseQuery); used by Search, ignored by List
 }
 
 // List returns the user's pages sorted by title (then URL), with their tags.
 func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error) {
 	cond, args := filterSQL(f)
-	q := `SELECT ` + pageCols + pageFrom + ` WHERE p.user_id = ?` + cond + ` ORDER BY p.title COLLATE NOCASE, p.url_key`
+	order := ` ORDER BY p.title COLLATE NOCASE, p.url_key`
+	if f.Removed {
+		order = ` ORDER BY p.removed_at DESC, p.title COLLATE NOCASE, p.url_key` // most recently removed first
+	}
+	q := `SELECT ` + pageCols + pageFrom + ` WHERE p.user_id = ?` + cond + order
 	rows, err := s.db.QueryContext(ctx, q, append([]any{userID}, args...)...)
 	if err != nil {
 		return nil, err
@@ -132,8 +138,11 @@ func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Page, error
 func filterSQL(f Filter) (string, []any) {
 	var q string
 	var args []any
-	if f.NotBookmarked {
+	// Lists and searches show bookmarked pages, or only removed ones.
+	if f.Removed {
 		q += ` AND p.bookmarked = 0`
+	} else {
+		q += ` AND p.bookmarked = 1`
 	}
 	if len(f.Label) > 0 {
 		// The label itself, or any label below it: the key followed by the
@@ -213,14 +222,15 @@ func (s *Store) labelsByPage(ctx context.Context, userID int64) (map[int64][][]s
 // scanPage reads pageCols, then any extra columns into extra.
 func scanPage(sc interface{ Scan(...any) error }, extra ...any) (Page, error) {
 	var p Page
-	var updated, fetched, captureKind, capturedAt string
+	var updated, fetched, captureKind, capturedAt, removedAt string
 	dest := append([]any{&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
-		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored, &captureKind, &capturedAt, &p.Edits}, extra...)
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored, &captureKind, &capturedAt, &p.Edits, &removedAt}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return Page{}, err
 	}
 	p.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
 	p.FetchedAt, _ = time.Parse(time.RFC3339, fetched)
+	p.RemovedAt, _ = time.Parse(time.RFC3339, removedAt)
 	if captureKind != "" {
 		at, _ := time.Parse(time.RFC3339, capturedAt)
 		p.Capture = &CaptureInfo{Kind: captureKind, At: at}
@@ -286,7 +296,7 @@ func (s *Store) Get(ctx context.Context, userID, id int64) (Page, error) {
 func (s *Store) Tags(ctx context.Context, userID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.name FROM tags t WHERE t.user_id = ?
-		AND EXISTS (SELECT 1 FROM page_tags pt WHERE pt.tag_id = t.id)
+		AND EXISTS (SELECT 1 FROM page_tags pt JOIN pages p ON p.id = pt.page_id WHERE pt.tag_id = t.id AND p.bookmarked = 1)
 		ORDER BY t.name COLLATE NOCASE`, userID)
 	if err != nil {
 		return nil, err
@@ -427,3 +437,34 @@ func pageTags(ctx context.Context, q querier, pageID int64) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// CountRemoved is how many of the user's pages are in the Removed area.
+func (s *Store) CountRemoved(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pages WHERE user_id = ? AND bookmarked = 0`, userID).Scan(&n)
+	return n, err
+}
+
+// DeleteRemoved deletes one of the user's removed pages with its note, tags
+// and everything else about it. A bookmarked page is refused (ErrBookmarked).
+func (s *Store) DeleteRemoved(ctx context.Context, userID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM pages WHERE user_id = ? AND id = ? AND bookmarked = 0`, userID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		return nil
+	}
+	var bookmarked bool
+	err = s.db.QueryRowContext(ctx, `SELECT bookmarked FROM pages WHERE user_id = ? AND id = ?`, userID, id).Scan(&bookmarked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return ErrBookmarked
+}
+
+// ErrBookmarked refuses deleting a page that is still bookmarked.
+var ErrBookmarked = errors.New("the page is still bookmarked")

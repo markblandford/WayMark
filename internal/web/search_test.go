@@ -64,7 +64,7 @@ func TestPagesList_SearchEscapesSnippet(t *testing.T) {
 	if strings.Contains(r.body, "<script>alert") {
 		t.Error("unescaped script in results")
 	}
-	want(t, e.web("GET", "/pages?q=nothingmatches", "friend@example.com", nil), 200, "No pages match this search.")
+	want(t, e.web("GET", "/pages?q=nothingmatches", "friend@example.com", nil), 200, "No bookmarked pages match this search.")
 }
 
 func TestAPISearch(t *testing.T) {

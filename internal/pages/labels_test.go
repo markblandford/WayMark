@@ -66,7 +66,7 @@ func TestList_CombinedFilters(t *testing.T) {
 	if got := titles(f.list(Filter{Label: []string{"Work"}, Domain: "go.dev", Tag: "reading"})); !reflect.DeepEqual(got, []string{"GoDoc"}) {
 		t.Errorf("+ tag: %q", got)
 	}
-	if got := f.list(Filter{Label: []string{"Work"}, NotBookmarked: true}); len(got) != 0 {
+	if got := f.list(Filter{Label: []string{"Work"}, Removed: true}); len(got) != 0 {
 		t.Errorf("+ not bookmarked: %+v", got)
 	}
 	// Labels are loaded per page, distinct and in tree order.

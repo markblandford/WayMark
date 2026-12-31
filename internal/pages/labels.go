@@ -85,7 +85,7 @@ type DomainCount struct {
 // Domains lists the registrable domains of the user's pages, most pages first.
 func (s *Store) Domains(ctx context.Context, userID int64) ([]DomainCount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT domain, COUNT(*) FROM pages WHERE user_id = ?
+		SELECT domain, COUNT(*) FROM pages WHERE user_id = ? AND bookmarked = 1
 		GROUP BY domain ORDER BY COUNT(*) DESC, domain`, userID)
 	if err != nil {
 		return nil, err

@@ -62,7 +62,8 @@ func (f *fx) list(filter Filter) []Page {
 }
 
 func (f *fx) byKey(key string) (Page, bool) {
-	for _, p := range f.list(Filter{}) {
+	// Bookmarked pages, then removed ones (the default list leaves those out).
+	for _, p := range append(f.list(Filter{}), f.list(Filter{Removed: true})...) {
 		if p.Key == key {
 			full, _ := f.store.Get(context.Background(), f.userID, p.ID)
 			return full, true
@@ -142,7 +143,7 @@ func TestSync_PageWithContentKept(t *testing.T) {
 	if _, ok := f.byKey("https://t.example/"); ok {
 		t.Fatal("tag-only page kept: only notes keep a page")
 	}
-	if l := f.list(Filter{NotBookmarked: true}); len(l) != 1 {
+	if l := f.list(Filter{Removed: true}); len(l) != 1 {
 		t.Errorf("not-bookmarked filter: %d", len(l))
 	}
 
@@ -283,7 +284,7 @@ func TestList_Filters(t *testing.T) {
 	if l := f.list(Filter{Tag: "fruit"}); len(l) != 1 || l[0].Title != "mango" || !reflect.DeepEqual(l[0].Tags, []string{"Fruit"}) {
 		t.Errorf("tag filter %+v", l)
 	}
-	if l := f.list(Filter{NotBookmarked: true}); len(l) != 0 {
+	if l := f.list(Filter{Removed: true}); len(l) != 0 {
 		t.Errorf("not bookmarked %+v", l)
 	}
 }
@@ -420,4 +421,113 @@ func TestSave_SyncDoesNotBump(t *testing.T) {
 	if _, _, err := f.store.Save(ctx, f.userID, p.ID, 0, "note", nil); err != nil {
 		t.Errorf("save after sync refused: %v", err)
 	}
+}
+
+func TestSync_RemovedAt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"))
+	p, _ := f.byKey("https://a.example/")
+	if !p.RemovedAt.IsZero() {
+		t.Fatal("bookmarked page has a removal date")
+	}
+	f.saveCurrent(ctx, f.userID, p.ID, "keep", nil)
+	f.sync(f.userID)
+	p, _ = f.byKey("https://a.example/")
+	if p.Bookmarked || p.RemovedAt.IsZero() {
+		t.Fatalf("removed: %+v", p)
+	}
+	f.sync(f.userID, bm("https://a.example/", "A"))
+	p, _ = f.byKey("https://a.example/")
+	if !p.Bookmarked || !p.RemovedAt.IsZero() {
+		t.Errorf("bookmarked again: %+v", p)
+	}
+}
+
+func TestList_RemovedOrder(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "Alpha"), bm("https://b.example/", "Beta"), bm("https://c.example/", "Gamma"))
+	for _, k := range []string{"https://a.example/", "https://b.example/"} {
+		p, _ := f.byKey(k)
+		f.saveCurrent(ctx, f.userID, p.ID, "note", nil)
+	}
+	f.store.now = func() time.Time { return time.Now() }
+	f.sync(f.userID, bm("https://b.example/", "Beta"), bm("https://c.example/", "Gamma")) // Alpha removed first
+	f.db.Exec(`UPDATE pages SET removed_at = '2026-01-01T00:00:00Z' WHERE url_key = 'https://a.example/'`)
+	f.sync(f.userID, bm("https://c.example/", "Gamma")) // then Beta
+	var titles []string
+	for _, p := range f.list(Filter{Removed: true}) {
+		titles = append(titles, p.Title)
+	}
+	if strings.Join(titles, ",") != "Beta,Alpha" {
+		t.Errorf("removed order %v", titles)
+	}
+	if l := f.list(Filter{}); len(l) != 1 || l[0].Title != "Gamma" {
+		t.Errorf("default list %+v", l)
+	}
+	if n, _ := f.store.CountRemoved(ctx, f.userID); n != 2 {
+		t.Errorf("count %d", n)
+	}
+}
+
+func TestSearch_RemovedScope(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://kept.example/", "Kubernetes kept"), bm("https://live.example/", "Kubernetes live"))
+	p, _ := f.byKey("https://kept.example/")
+	f.saveCurrent(ctx, f.userID, p.ID, "note", nil)
+	f.sync(f.userID, bm("https://live.example/", "Kubernetes live"))
+	wantTitles(t, "default", f.search("kubernetes"), "Kubernetes live")
+	wantTitles(t, "removed", f.search("kubernetes", Filter{Removed: true}), "Kubernetes kept")
+	wantTitles(t, "only exclusions", f.search("-zzz", Filter{Removed: true}), "Kubernetes kept")
+}
+
+func TestDomains_ExcludeRemoved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://go.dev/a", "A"), bm("https://go.dev/b", "B"))
+	p, _ := f.byKey("https://go.dev/a")
+	f.saveCurrent(ctx, f.userID, p.ID, "note", []string{"onlyremoved"})
+	f.sync(f.userID, bm("https://go.dev/b", "B"))
+	ds, _ := f.store.Domains(ctx, f.userID)
+	if len(ds) != 1 || ds[0].Count != 1 {
+		t.Errorf("domains %+v", ds)
+	}
+	if tags, _ := f.store.Tags(ctx, f.userID); len(tags) != 0 {
+		t.Errorf("tags only on removed pages listed: %v", tags)
+	}
+}
+
+func TestDeleteRemoved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://gone.example/", "Gone"), bm("https://live.example/", "Live"))
+	g, _ := f.byKey("https://gone.example/")
+	l, _ := f.byKey("https://live.example/")
+	f.saveCurrent(ctx, f.userID, g.ID, "note", []string{"t"})
+	f.sync(f.userID, bm("https://live.example/", "Live"))
+	if err := f.store.DeleteRemoved(ctx, f.userID, l.ID); !errors.Is(err, ErrBookmarked) {
+		t.Errorf("bookmarked page: %v", err)
+	}
+	if err := f.store.DeleteRemoved(ctx, f.other, g.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other user: %v", err)
+	}
+	if err := f.store.DeleteRemoved(ctx, f.userID, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.byKey("https://gone.example/"); ok {
+		t.Error("page still there")
+	}
+	var tagRows int
+	f.db.QueryRow(`SELECT COUNT(*) FROM page_tags`).Scan(&tagRows)
+	if tagRows != 0 {
+		t.Errorf("%d page_tags rows left", tagRows)
+	}
+	sameKeys(t, "search row gone", f.indexed(f.userID, "gone"))
 }

@@ -22,14 +22,14 @@ A page gets one label for every folder it's bookmarked in. The label is the fold
 The **Pages** sidebar shows your labels as a tree. Each label shows how many pages have it or a label inside it. Open a folder to see its sub-folders.
 
 - **Selecting a label** lists every page with that label **or any label inside it.** `Work` includes `Work › Go`, but not `Workshop`.
-- **Filters combine:** one label, one tag, one domain and **Not bookmarked**. A page must match all of them. Choosing a label keeps your current domain filter, and so on.
+- **Filters combine:** one label, one tag and one domain. A page must match all of them. Pages whose bookmarks were removed aren't listed here: see **Removed** ([pages.md](pages.md#removed)). Choosing a label keeps your current domain filter, and so on.
 - **Each active filter appears as a chip** at the top, such as "Label: Work ✕". Select it to remove just that filter, or **Clear all**.
 
 The **Tags** section only appears once you've tagged a page. Tags are optional: extra names that live only in WayMark (see [pages.md](pages.md#tags)).
 
 ## Domains
 
-**Domains**, linked from the Pages sidebar, lists the sites your pages are on, most pages first. Subdomains are grouped under their registrable domain: `pkg.go.dev` counts as `go.dev`, and `www.bbc.co.uk` as `bbc.co.uk`. Select a domain to list its pages; you can add a label on top of that. **Ignore** next to a domain stops WayMark contacting it (see [ignored-sites.md](ignored-sites.md)).
+**Domains**, linked from the Pages sidebar, lists the sites your bookmarked pages are on, most pages first (removed pages aren't counted). Subdomains are grouped under their registrable domain: `pkg.go.dev` counts as `go.dev`, and `www.bbc.co.uk` as `bbc.co.uk`. Select a domain to list its pages; you can add a label on top of that. **Ignore** next to a domain stops WayMark contacting it (see [ignored-sites.md](ignored-sites.md)).
 
 ## Browse
 

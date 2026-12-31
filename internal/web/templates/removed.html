@@ -1,0 +1,33 @@
+{{template "head" .}}
+<h1>Removed</h1>
+<p>Pages whose bookmarks you removed, kept because they have a note. They aren't in your bookmarks, Pages or search results; bookmark one again to bring it back, or delete it. Nothing here is deleted by itself. <a href="/pages">Back to pages</a></p>
+{{with .Data}}
+{{if .Deleted}}<p class="notice" role="status">Deleted. A page without bookmarks is kept only while it has a note.</p>{{end}}
+<form method="get" action="/removed" role="search" class="inline-search">
+  <label>Search removed pages <input type="search" name="q" value="{{.Query}}"></label>
+  <button type="submit">Search</button>{{if .Query}} <a href="/removed">Show all</a>{{end}}
+</form>
+{{if .Pages}}
+<table id="removed">
+  <thead><tr><th>Page</th><th>Note</th><th>Removed</th><th></th></tr></thead>
+  <tbody>
+  {{range .Pages}}
+    <tr>
+      <td>{{template "pagetitle" .}}<br><small class="desc">{{.Key}}</small></td>
+      <td>{{preview .Notes}}</td>
+      <td>{{if not .RemovedAt.IsZero}}{{when .RemovedAt}}{{end}}</td>
+      <td class="actions">
+        <form method="post" action="/pages/{{.ID}}/rebookmark" class="inline"><button type="submit">Bookmark again</button></form>
+        <a href="/pages/{{.ID}}/delete">Delete</a>
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else if .Query}}
+<p>No removed pages match this search.</p>
+{{else}}
+<p>Nothing has been removed. When you remove the last bookmark of a page that has a note, the page is kept here.</p>
+{{end}}
+{{end}}
+{{template "foot" .}}

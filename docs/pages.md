@@ -58,7 +58,17 @@ Changes to your bookmarks, fetched details and captures don't count as edits, so
 ## When a bookmark is removed
 
 A page whose address is no longer bookmarked anywhere is:
-- **kept if it has a note**, shown as *not bookmarked*. Use the **Not bookmarked** filter to find them. Bookmark the address again, or restore a version that has it, and the page is bookmarked again with its note intact.
-- **removed otherwise,** with its tags, capture (see [capture.md](capture.md)) and fetched details. Only a note keeps a page.
+- **kept in Removed if it has a note.** It leaves **Pages**, the Domains counts and search results, and waits in the **Removed** area, linked from the Pages sidebar as "Removed (N)".
+- **deleted otherwise,** with its tags, capture (see [capture.md](capture.md)) and fetched details. Only a note keeps a page.
 
-If you clear the note of a page that isn't bookmarked, it's removed straight away.
+If you clear the note of a page that isn't bookmarked, it's deleted straight away.
+
+### Removed
+
+**Removed** lists these pages, most recently removed first, each with its note and when its bookmark was removed. Its own search box searches only removed pages. Nothing in Removed is ever deleted by itself.
+
+For each page:
+- **Bookmark again** saves the address to the WayMark Inbox (see [inbox.md](inbox.md)). The page is back in Pages straight away with its note and tags, and your browsers get the bookmark at their next sync. Bookmarking the address in a browser, or restoring a version in History that has it, does the same.
+- **Delete** asks you to confirm, then deletes the page, its note and its tags. This can't be undone.
+
+A removed page's own view says when its bookmark was removed and offers the same two actions. You can still edit its note there.

@@ -52,8 +52,11 @@ func (s *Store) Search(ctx context.Context, userID int64, f Filter, limit int) (
 	var args []any
 	switch {
 	case q.Empty():
-		sqlq = `SELECT ` + pageCols + `, '', '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
-			` ORDER BY p.title COLLATE NOCASE, p.url_key`
+		order := ` ORDER BY p.title COLLATE NOCASE, p.url_key`
+		if f.Removed {
+			order = ` ORDER BY p.removed_at DESC, p.title COLLATE NOCASE, p.url_key` // most recently removed first
+		}
+		sqlq = `SELECT ` + pageCols + `, '', '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond + order
 		args = append([]any{userID}, condArgs...)
 	case q.OnlyExclusions():
 		sqlq = `SELECT ` + pageCols + `, '', '', '', '', '' ` + pageFrom + ` WHERE p.user_id = ?` + cond +
@@ -118,4 +121,28 @@ func containsMark(s string) bool {
 		}
 	}
 	return false
+}
+
+// CountSearch is how many pages a search with f would find (for "Also N
+// matches in Removed"); 0 for an empty query.
+func (s *Store) CountSearch(ctx context.Context, userID int64, f Filter) (int, error) {
+	q := ParseQuery(f.Query)
+	if q.Empty() {
+		return 0, nil
+	}
+	cond, condArgs := filterSQL(f)
+	var sqlq string
+	var args []any
+	if q.OnlyExclusions() {
+		sqlq = `SELECT COUNT(*) FROM pages p WHERE p.user_id = ?` + cond +
+			` AND p.id NOT IN (SELECT rowid FROM page_search WHERE page_search MATCH ?)`
+		args = append(append([]any{userID}, condArgs...), q.exclude)
+	} else {
+		sqlq = `SELECT COUNT(*) FROM page_search JOIN pages p ON p.id = page_search.rowid
+			WHERE page_search MATCH ? AND p.user_id = ?` + cond
+		args = append([]any{q.match, userID}, condArgs...)
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, sqlq, args...).Scan(&n)
+	return n, err
 }

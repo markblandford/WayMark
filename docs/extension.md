@@ -141,7 +141,7 @@ The popup's **Save page** and **Update page** keep a small picture and the main 
 
 ## Search from the address bar
 
-Type **`wm`** and a space in the browser's address bar, then what you're looking for. As you type, WayMark suggests up to 6 of your pages, using the same search as WayMark's search box (see [search.md](search.md)): titles, addresses, notes, tags, labels and fetched descriptions all count.
+Type **`wm`** and a space in the browser's address bar, then what you're looking for. Only bookmarked pages are suggested; pages in **Removed** aren't. As you type, WayMark suggests up to 6 of your pages, using the same search as WayMark's search box (see [search.md](search.md)): titles, addresses, notes, tags, labels and fetched descriptions all count.
 
 ```
   wm kube net

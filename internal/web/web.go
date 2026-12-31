@@ -57,6 +57,7 @@ func New(d Deps) (http.Handler, error) {
 		"webURL":    isWebURL,
 		"linkify":   linkify,
 		"labelHref": labelHref,
+		"preview":   notePreview,
 		"labelPath": func(segs []string) string { return strings.Join(segs, pages.PathSeparator) },
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
@@ -83,6 +84,10 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("GET /pages/{id}", s.pageView)
 	site.HandleFunc("GET /pages/{id}/capture.webp", s.captureImage)
 	site.HandleFunc("POST /pages/{id}/fetch", s.pageFetch)
+	site.HandleFunc("GET /removed", s.removedList)
+	site.HandleFunc("POST /pages/{id}/rebookmark", s.rebookmark)
+	site.HandleFunc("GET /pages/{id}/delete", s.deleteConfirm)
+	site.HandleFunc("POST /pages/{id}/delete", s.deletePage)
 	site.HandleFunc("GET /icons/{host}", s.icon)
 	site.HandleFunc("POST /pages/{id}", s.pageSave)
 	site.HandleFunc("GET /add", s.addPage)

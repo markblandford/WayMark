@@ -13,7 +13,7 @@ Search looks at everything WayMark knows about a page:
 | The description fetched from the page (see [fetching.md](fetching.md)) | `terraform` |
 | A capture's title, excerpt and the page's main text (see [capture.md](capture.md)) | `"write-ahead log"` |
 
-Pages that are no longer bookmarked but kept for their notes are searched too, and show "not bookmarked".
+Pages that are no longer bookmarked but kept for their notes live in **Removed** (see [pages.md](pages.md#removed)) and aren't in the results. When some of them match, the results end with **Also N matches in Removed**, which shows them there. The address bar's `wm` suggestions and the search API leave them out.
 
 ## What you can type
 
@@ -36,7 +36,7 @@ Pages that are no longer bookmarked but kept for their notes are searched too, a
 - **Matching words are highlighted** in the title and description.
 - **A snippet shows other matches.** When the search also matches a tag, a label, a note, a capture's page text or the address, one short extract is shown, such as "Note: …the **migration** ran out of disk…" or "Page text: …the planner chose a **sequential** scan…".
 
-The search shows as a **Search** chip above the list, and combines with the other filters: a label, a tag, a domain and "not bookmarked" (see [labels.md](labels.md)). For example, search `kubernetes` and then select the label "Work" in the sidebar. A new search from the box on the Pages list keeps the other filters. Remove the Search chip to go back to the filtered list in title order.
+The search shows as a **Search** chip above the list, and combines with the other filters: a label, a tag and a domain (see [labels.md](labels.md)). For example, search `kubernetes` and then select the label "Work" in the sidebar. A new search from the box on the Pages list keeps the other filters. Remove the Search chip to go back to the filtered list in title order.
 
 ## Limits
 

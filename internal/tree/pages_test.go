@@ -9,12 +9,18 @@ import (
 
 func (f *fixture) pageKeys() map[string]bool {
 	f.t.Helper()
-	l, err := pages.NewStore(f.db).List(context.Background(), f.userID, pages.Filter{})
+	// Bookmarked pages, and removed ones (listed separately).
+	ps := pages.NewStore(f.db)
+	l, err := ps.List(context.Background(), f.userID, pages.Filter{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	removed, err := ps.List(context.Background(), f.userID, pages.Filter{Removed: true})
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	out := map[string]bool{}
-	for _, p := range l {
+	for _, p := range append(l, removed...) {
 		out[p.Key] = p.Bookmarked
 	}
 	return out
