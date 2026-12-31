@@ -21,6 +21,9 @@ context: |
     It also offers the "wm" address-bar keyword (details in specs/address-bar-search), built on
     /api/ext/search; it is read-only and never touches sync state or the badge.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
+    The share target (details in specs/share-target) is a GET to /add that only fills in the form; saving stays a
+    deliberate POST. The manifest and its icons stay behind Access (linked with crossorigin="use-credentials");
+    no service worker unless Android needs one. waymark.css phone rules must exclude the popup (body.popup).
 
   Sync model (details in specs/tree-sync, tree-history, tree-snapshots, tree-inbox, bookmark-backup, bookmark-sync):
   - Last writer wins. Every changed sync is a new whole-tree version; all are kept; history + restore is the
