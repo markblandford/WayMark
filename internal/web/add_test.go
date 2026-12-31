@@ -90,3 +90,44 @@ func TestHistoryPage_InboxOrigins(t *testing.T) {
 		t.Fatalf("rows: %v", rows)
 	}
 }
+
+func TestSharedLink(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("word ", 300)
+	for _, c := range []struct{ name, url, title, text, wantURL, wantTitle string }{
+		{"text only", "", "", "Great read https://go.dev/blog/loopvar", "https://go.dev/blog/loopvar", "Great read"},
+		{"trailing punctuation", "", "", "See (https://go.dev/doc/).", "https://go.dev/doc/", "See"},
+		{"closing quote", "", "", `“Go” https://go.dev/”`, "https://go.dev/", "“Go”"},
+		{"separators", "", "", "Go blog - https://go.dev/blog |", "https://go.dev/blog", "Go blog"},
+		{"title and text", "https://go.dev/", "Go", "Check this out", "https://go.dev/", "Go"},
+		{"url given, title from text", "https://go.dev/", "", "Check this out https://go.dev/", "https://go.dev/", "Check this out"},
+		{"no address", "", "", "remember to buy milk", "", "remember to buy milk"},
+		{"first of two", "", "", "a http://one.example/ b https://two.example/", "http://one.example/", "a b https://two.example/"},
+		{"whitespace", "", "", "  Line one\n\n line two\thttps://x.example/a?b=1 ", "https://x.example/a?b=1", "Line one line two"},
+	} {
+		u, ti := sharedLink(c.url, c.title, c.text)
+		if u != c.wantURL || ti != c.wantTitle {
+			t.Errorf("%s: got %q %q, want %q %q", c.name, u, ti, c.wantURL, c.wantTitle)
+		}
+	}
+	_, ti := sharedLink("", "", long+"https://x.example/")
+	if n := len([]rune(ti)); n > 1000 || n < 990 {
+		t.Errorf("long title: %d runes", len([]rune(ti))) // cut to 1000, then trimmed
+	}
+}
+
+func TestAddPage_FromShare(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	q := url.Values{"text": {"Great read https://go.dev/blog/loopvar"}}
+	want(t, e.web("GET", "/add?"+q.Encode(), "friend@example.com", nil), 200,
+		`value="https://go.dev/blog/loopvar"`, `value="Great read"`)
+	// Separate fields win over the text.
+	q = url.Values{"url": {"https://go.dev/"}, "title": {"Go"}, "text": {"Check this out"}}
+	want(t, e.web("GET", "/add?"+q.Encode(), "friend@example.com", nil), 200, `value="https://go.dev/"`, `value="Go"`)
+	// Nothing shared that looks like an address: the text is the title.
+	want(t, e.web("GET", "/add?text=remember+to+buy+milk", "friend@example.com", nil), 200, `value="remember to buy milk"`)
+	if n := e.versionCount(e.friend); n != 0 {
+		t.Errorf("opening a share saved something: %d versions", n)
+	}
+}

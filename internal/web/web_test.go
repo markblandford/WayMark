@@ -75,6 +75,7 @@ type resp struct {
 	code int
 	body string
 	loc  string
+	hdr  http.Header
 }
 
 // web sends a browser-like request signed in as email ("" = no token).
@@ -115,7 +116,7 @@ func (e *env) api(path, key string, hdr ...string) resp {
 func (e *env) serve(r *http.Request) resp {
 	w := httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
-	return resp{code: w.Code, body: w.Body.String(), loc: w.Header().Get("Location")}
+	return resp{code: w.Code, body: w.Body.String(), loc: w.Header().Get("Location"), hdr: w.Header()}
 }
 
 func (e *env) newKey(u users.User, name string) (string, apikeys.Key) {

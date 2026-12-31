@@ -84,6 +84,13 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("GET /static/waymark.css", serveStatic("static/waymark.css", "text/css; charset=utf-8"))
 	site.HandleFunc("GET /static/icons.svg", serveStatic("static/icons.svg", "image/svg+xml"))
 	site.HandleFunc("GET /static/waymark.svg", serveStatic("static/waymark.svg", "image/svg+xml"))
+	// The web app manifest (Android install and share target) and its icons.
+	// Behind Access like every page: layout.html links it with
+	// crossorigin="use-credentials" so the browser sends the Access cookie.
+	site.HandleFunc("GET /manifest.webmanifest", serveStatic("static/manifest.webmanifest", "application/manifest+json"))
+	for _, f := range []string{"icon-192.png", "icon-512.png", "icon-maskable-512.png"} {
+		site.HandleFunc("GET /static/"+f, serveStatic("static/"+f, "image/png"))
+	}
 	site.HandleFunc("GET /domains", s.domains)
 	site.HandleFunc("GET /ignored", s.ignoredList)
 	site.HandleFunc("POST /ignored", s.ignoredAdd)

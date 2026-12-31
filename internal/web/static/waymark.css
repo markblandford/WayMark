@@ -88,7 +88,8 @@ img.icon { width: 16px; height: 16px; vertical-align: -2px; }
 
 /* ---- Forms and buttons ---- */
 input, textarea, select, button { font: inherit; color: inherit; }
-input[type="text"], input[type="url"], input[type="search"], input[type="password"], input[type="email"], textarea, select {
+input, textarea, select { font-weight: var(--font-weight-4); } /* not the label's weight */
+input:not([type]), input[type="text"], input[type="url"], input[type="search"], input[type="password"], input[type="email"], textarea, select {
   background: var(--wm-surface); color: var(--wm-text);
   border: var(--border-size-1) solid var(--wm-border); border-radius: var(--radius-2); padding: var(--size-1) var(--size-2);
 }
@@ -149,3 +150,19 @@ code.key { display: block; padding: var(--size-2); background: var(--wm-bg); bor
 #sidebar a[aria-current] { font-weight: var(--font-weight-7); }
 figure.capture img { max-width: 100%; height: auto; border-radius: var(--radius-2); }
 form.inline-search { display: flex; gap: var(--size-2); align-items: end; flex-wrap: wrap; }
+
+/* ---- Phones (the share target opens Add bookmark here) ----
+   Not the extension's popup, which is always 360px wide and lays itself out
+   in ui.css. */
+@media (max-width: 40rem) {
+  body:not(.popup) { padding: var(--size-2) var(--size-3) var(--size-6); }
+  nav.site { gap: var(--size-1) var(--size-1); }
+  nav.site form.search { margin-left: 0; flex: 1 1 100%; order: 1; }
+  nav.site form.search input { width: 100%; }
+  nav.site .who { display: none; } /* the email is on Devices */
+  /* Form fields take the full width, under their label. */
+  body:not(.popup) form:not(.inline):not(.search) label > input, body:not(.popup) form:not(.inline):not(.search) label > textarea { display: block; width: 100%; margin-top: var(--size-1); }
+  /* Big enough to tap. */
+  body:not(.popup) :is(button, .button, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, nav.site a) { min-height: 44px; }
+  .notice, .error { overflow-wrap: anywhere; }
+}

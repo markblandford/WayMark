@@ -26,6 +26,10 @@ Opening such a link **only fills in the form**: nothing is saved until you selec
 javascript:location.href='https://waymark.example.com/add?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)
 ```
 
+## Saving from an Android phone
+
+Install WayMark from Chrome's menu, and it appears in Android's share sheet: share a page from any app, check the filled-in form, and select **Save to Inbox**. See [android.md](android.md).
+
 ## Saving through the API
 
 Clients with a device key can save directly with `POST /api/ext/inbox` (see [sync-api.md](sync-api.md#save-to-the-inbox-post-apiextinbox)).

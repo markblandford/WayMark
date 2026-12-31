@@ -167,7 +167,7 @@ The same command updates Open Props or Lucide after changing their pinned versio
 
 ### The toolbar icons
 
-`extension/icons/icon-{16,32,48,128}.png` are drawn from `waymark.svg` with Playwright's Chromium. They're committed; re-run only when the mark changes:
+`extension/icons/icon-{16,32,48,128}.png`, and the web app icons `internal/web/static/icon-{192,512}.png` and `icon-maskable-512.png` (see [android.md](android.md)), are drawn from `waymark.svg` with Playwright's Chromium. They're committed; re-run only when the mark changes:
 
 ```sh
 cd e2e && npm ci && npx playwright install chromium && node scripts/render-icons.mjs
