@@ -28,13 +28,18 @@
   <h2>Tags</h2>
   <ul class="labels">{{range .Data.Tags}}<li><a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a></li>{{end}}</ul>
   {{end}}
-  <p><a href="/domains">Domains</a> · <a href="/browse">Browse</a> · <a href="/removed">Removed ({{.Data.RemovedCount}})</a> · <a href="/ignored">Ignored sites</a></p>
+  <ul class="labels sidebar-links">
+    <li><a href="/domains">{{icon "globe"}} Domains</a></li>
+    <li><a href="/browse">{{icon "folder"}} Browse</a></li>
+    <li><a href="/removed">{{icon "archive"}} Removed ({{.Data.RemovedCount}})</a></li>
+    <li><a href="/ignored">{{icon "eye-off"}} Ignored sites</a></li>
+  </ul>
 </aside>
 
 <section>
 {{if .Data.Chips}}
 <p class="chips">Filtered by:
-  {{range .Data.Chips}}<a class="chip" href="{{.Href}}" aria-label="Remove filter {{.Text}}">{{.Text}} ✕</a> {{end}}
+  {{range .Data.Chips}}<a class="chip" href="{{.Href}}" aria-label="Remove filter {{.Text}}">{{.Text}} {{icon "x"}}</a> {{end}}
   {{if gt (len .Data.Chips) 1}}<a href="/pages">Clear all</a>{{end}}
 </p>
 {{end}}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- WayMark's mark: a trail post (cyan-11) with a painted orange stripe (orange-5),
+       and a light outline (gray-0) so it reads on dark toolbars. Colour pairs are
+       checked by internal/web/contrast_test.go. -->
+  <rect x="10" y="1.5" width="12" height="29" rx="3" fill="#074652" stroke="#f8f9fa" stroke-width="1.5"/>
+  <rect x="10.75" y="7" width="10.5" height="6" fill="#ff922b"/>
+</svg>

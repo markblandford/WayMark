@@ -26,7 +26,7 @@ func TestPagesList_LabelSidebar(t *testing.T) {
 		`<a href="/pages?label=Work">Work</a> <small>4</small>`,
 		`<a href="/pages?label=Work&amp;label=Go">Go</a> <small>1</small>`,
 		`<a href="/pages?label=Personal">Personal</a> <small>1</small>`,
-		`<a href="/domains">Domains</a>`)
+		`<a href="/domains">`, "Domains</a>")
 	rows := tableRows(page.body)
 	var docRow string
 	for _, r := range rows {
@@ -48,7 +48,7 @@ func TestPagesList_CombineLabelAndDomain(t *testing.T) {
 	if len(rows) != 2 || !strings.Contains(strings.Join(rows, ""), "GoDoc") || !strings.Contains(strings.Join(rows, ""), "GoBlog") {
 		t.Fatalf("rows: %v", rows)
 	}
-	want(t, page, 200, "Label: Work ✕", "Domain: go.dev ✕", "Clear all")
+	want(t, page, 200, `aria-label="Remove filter Label: Work"`, `aria-label="Remove filter Domain: go.dev"`, "Clear all")
 	// The sidebar keeps the domain when choosing another label.
 	want(t, page, 200, `href="/pages?domain=go.dev&amp;label=Personal"`)
 }

@@ -1,0 +1,151 @@
+/* WayMark's look (docs/development.md, "Look and feel"). Built on Open Props
+   tokens (open-props.css). Components use only the colour roles below; every
+   text/background and UI pair is checked against WCAG 2.2 AA by
+   internal/web/contrast_test.go, in light and dark. */
+
+/* ---- Colour roles ---- */
+:root {
+  color-scheme: light dark;
+  --wm-bg: var(--gray-0);
+  --wm-surface: #ffffff;
+  --wm-text: var(--gray-9);
+  --wm-muted: var(--gray-7);
+  --wm-link: var(--cyan-9);
+  --wm-accent: var(--cyan-9);
+  --wm-on-accent: #ffffff;
+  --wm-mark: var(--orange-3);
+  --wm-on-mark: var(--gray-12);
+  --wm-stripe: var(--orange-8); /* orange-5 is too faint on white for a 3:1 graphic */
+  --wm-border: var(--gray-6);
+  --wm-divider: var(--gray-3);
+  --wm-focus: var(--cyan-8);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wm-bg: var(--gray-12);
+    --wm-surface: var(--gray-11);
+    --wm-text: var(--gray-1);
+    --wm-muted: var(--gray-4);
+    --wm-link: var(--cyan-3);
+    --wm-accent: var(--cyan-4);
+    --wm-on-accent: var(--gray-12);
+    --wm-mark: var(--orange-4); /* bright, with dark text: pops and passes */
+    --wm-on-mark: var(--gray-12);
+    --wm-stripe: var(--orange-5);
+    --wm-border: var(--gray-6);
+    --wm-divider: var(--gray-10);
+    --wm-focus: var(--cyan-3);
+  }
+}
+
+/* ---- Base ---- */
+*, *::before, *::after { box-sizing: border-box; }
+/* The hidden attribute always wins, even over components that set display. */
+[hidden] { display: none !important; }
+html { background: var(--wm-bg); color: var(--wm-text); }
+body {
+  margin: 0 auto; max-width: 64rem; padding: var(--size-3) var(--size-4) var(--size-8);
+  font-family: var(--font-sans); font-size: var(--font-size-1); line-height: var(--font-lineheight-3);
+  background: var(--wm-bg); color: var(--wm-text);
+}
+h1 { font-size: var(--font-size-5); line-height: var(--font-lineheight-1); margin: var(--size-5) 0 var(--size-3); }
+h2 { font-size: var(--font-size-3); margin: var(--size-5) 0 var(--size-2); }
+h3 { font-size: var(--font-size-2); margin: var(--size-3) 0 var(--size-1); }
+p { margin: var(--size-2) 0; }
+a { color: var(--wm-link); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+.hint, small, figcaption { color: var(--wm-muted); }
+code, kbd { font-family: var(--font-mono); font-size: 0.9em; }
+hr { border: 0; border-top: var(--border-size-1) solid var(--wm-divider); }
+
+/* Keyboard focus: always visible (3:1, checked). */
+:focus-visible { outline: 2px solid var(--wm-focus); outline-offset: 2px; border-radius: var(--radius-1); }
+
+/* ---- The trail stripe: a painted marker for "you are here" ---- */
+.stripe, nav a[aria-current="page"], a.chip, button.primary, ol.steps > li[data-state="current"] { position: relative; }
+nav a[aria-current="page"]::before, a.chip::before, button.primary::before, ol.steps > li[data-state="current"]::before {
+  content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%;
+  width: 4px; height: 1.1em; border-radius: var(--radius-1); background: var(--wm-stripe);
+}
+
+/* ---- Navigation ---- */
+nav.site {
+  display: flex; flex-wrap: wrap; gap: var(--size-1) var(--size-3); align-items: center;
+  padding-bottom: var(--size-2); margin-bottom: var(--size-3); border-bottom: var(--border-size-1) solid var(--wm-divider);
+}
+nav.site a { color: var(--wm-text); text-decoration: none; padding: var(--size-1) var(--size-2); border-radius: var(--radius-2); display: inline-flex; gap: var(--size-1); align-items: center; }
+nav.site a:hover { background: var(--wm-surface); }
+nav.site a[aria-current="page"] { font-weight: var(--font-weight-6); padding-left: var(--size-3); }
+nav.site a.brand { font-weight: var(--font-weight-7); color: var(--wm-text); padding-left: 0; }
+nav.site a.brand img { width: 1.4em; height: 1.4em; }
+nav.site form.search { margin-left: auto; }
+nav.site form.search input { width: 14rem; }
+nav.site .who { color: var(--wm-muted); font-size: var(--font-size-0); }
+
+/* ---- Icons (Lucide sprite; take the text colour) ---- */
+svg.icon { width: 1.1em; height: 1.1em; vertical-align: -0.18em; flex: none; stroke: currentColor; fill: none; }
+img.icon { width: 16px; height: 16px; vertical-align: -2px; }
+
+/* ---- Forms and buttons ---- */
+input, textarea, select, button { font: inherit; color: inherit; }
+input[type="text"], input[type="url"], input[type="search"], input[type="password"], input[type="email"], textarea, select {
+  background: var(--wm-surface); color: var(--wm-text);
+  border: var(--border-size-1) solid var(--wm-border); border-radius: var(--radius-2); padding: var(--size-1) var(--size-2);
+}
+textarea { width: 100%; min-height: 8rem; }
+button, .button {
+  display: inline-flex; align-items: center; gap: var(--size-1); cursor: pointer;
+  background: var(--wm-surface); color: var(--wm-link);
+  border: var(--border-size-1) solid var(--wm-border); border-radius: var(--radius-2); padding: var(--size-1) var(--size-3);
+  font-weight: var(--font-weight-6); text-decoration: none;
+}
+button:hover, .button:hover { border-color: var(--wm-accent); }
+button.primary, form > button[type="submit"]:only-of-type {
+  background: var(--wm-accent); color: var(--wm-on-accent); border-color: var(--wm-accent); padding-left: var(--size-4);
+}
+button:disabled { opacity: 0.55; cursor: default; }
+form.inline { display: inline; }
+label { font-weight: var(--font-weight-6); }
+
+/* ---- Cards, notices ---- */
+.card, .notice, .error, section.conflict, figure.capture, details#setup, .fetched {
+  background: var(--wm-surface); border-radius: var(--radius-3); padding: var(--size-3) var(--size-4); margin: var(--size-3) 0;
+  box-shadow: var(--shadow-1); border: var(--border-size-1) solid var(--wm-divider);
+}
+.notice { border-left: 4px solid var(--wm-stripe); }
+.error { border-left: 4px solid var(--wm-focus); }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--wm-divider); padding: var(--size-1) var(--size-3); margin: var(--size-3) 0; }
+
+/* ---- Search highlights ---- */
+mark { background: var(--wm-mark); color: var(--wm-on-mark); border-radius: var(--radius-1); padding: 0 0.15em; }
+
+/* ---- Chips ---- */
+.chips { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }
+a.chip {
+  display: inline-flex; gap: var(--size-1); align-items: center; text-decoration: none;
+  background: var(--wm-mark); color: var(--wm-on-mark); border-radius: var(--radius-round); padding: 0 var(--size-2) 0 var(--size-3);
+}
+
+/* ---- Tables and lists ---- */
+table { border-collapse: collapse; width: 100%; background: var(--wm-surface); border-radius: var(--radius-3); overflow: hidden; box-shadow: var(--shadow-1); }
+th, td { text-align: left; padding: var(--size-2) var(--size-3); border-bottom: var(--border-size-1) solid var(--wm-divider); vertical-align: middle; }
+th { font-size: var(--font-size-0); color: var(--wm-muted); font-weight: var(--font-weight-6); }
+tr:last-child td { border-bottom: 0; }
+img.thumb { float: left; margin: 0 var(--size-3) 0 0; border-radius: var(--radius-2); border: var(--border-size-1) solid var(--wm-divider); object-fit: cover; }
+small.desc { display: block; max-width: 40rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+small.snippet { display: block; }
+td.actions { white-space: nowrap; }
+ul.labels { list-style: none; padding-left: var(--size-3); margin: 0; }
+ul.browse { list-style: none; padding-left: 0; }
+ul.browse li { padding: var(--size-1) 0; }
+li.separator { list-style: none; }
+li.separator hr { border-top-style: dashed; }
+code.key { display: block; padding: var(--size-2); background: var(--wm-bg); border: var(--border-size-1) solid var(--wm-border); border-radius: var(--radius-2); word-break: break-all; font-size: var(--font-size-1); }
+
+/* ---- Pages layout ---- */
+.with-sidebar { display: grid; grid-template-columns: minmax(10rem, 15rem) 1fr; gap: var(--size-5); }
+@media (max-width: 40rem) { .with-sidebar { grid-template-columns: 1fr; } }
+#sidebar h2 { font-size: var(--font-size-1); margin: var(--size-2) 0; }
+#sidebar a[aria-current] { font-weight: var(--font-weight-7); }
+figure.capture img { max-width: 100%; height: auto; border-radius: var(--radius-2); }
+form.inline-search { display: flex; gap: var(--size-2); align-items: end; flex-wrap: wrap; }

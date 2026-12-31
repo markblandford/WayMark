@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <title>WayMark</title>
+  <link rel="stylesheet" href="open-props.css">
+  <link rel="stylesheet" href="waymark.css">
   <link rel="stylesheet" href="ui.css">
   <script type="module" src="popup.js"></script>
 </head>
 <body class="popup">
   <header class="popup-head">
-    <h1>WayMark</h1>
-    <button type="button" id="open-options" class="icon" aria-label="Options" title="Options">⚙</button>
+    <h1><img src="icons/waymark.svg" alt=""> WayMark</h1>
+    <button type="button" id="open-options" class="icon-button" aria-label="Options" title="Options"><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#settings"></use></svg></button>
   </header>
 
   <section id="page" aria-label="This page">
@@ -22,7 +24,7 @@
     </div>
     <div class="actions">
       <button type="button" id="capture-btn" class="primary" disabled>Checking this page…</button>
-      <a id="open-link" href="#" target="_blank" rel="noopener" hidden>Open in WayMark</a>
+      <a id="open-link" href="#" target="_blank" rel="noopener" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#external-link"></use></svg> Open in WayMark</a>
     </div>
     <p id="capture-result" role="status"></p>
   </section>
@@ -31,18 +33,18 @@
   <section id="note-section" aria-label="Note and tags" hidden>
     <div class="row">
       <h2>Note</h2>
-      <a id="edit-note" href="#" target="_blank" rel="noopener">Edit note</a>
+      <a id="edit-note" href="#" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#notebook-pen"></use></svg> <span id="edit-note-label">Edit note</span></a>
     </div>
     <p id="note-text" class="note"></p>
     <button type="button" id="show-all" class="link" hidden>Show all</button>
     <div class="row">
       <p id="tags-line"></p>
-      <a id="edit-tags" href="#" target="_blank" rel="noopener">Edit tags</a>
+      <a id="edit-tags" href="#" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#tag"></use></svg> Edit tags</a>
     </div>
   </section>
 
   <details id="sync">
-    <summary id="sync-line"></summary>
+    <summary><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#refresh-cw"></use></svg> <span id="sync-line"></span></summary>
     <div id="status">
       <p id="status-headline"></p>
       <p id="status-detail"></p>

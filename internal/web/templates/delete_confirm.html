@@ -4,7 +4,7 @@
 <p>This deletes the page, its note and its tags. It can't be undone.</p>
 {{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
 <form method="post" action="/pages/{{.ID}}/delete">
-  <button type="submit">Delete</button>
+  <button type="submit" class="primary">{{icon "trash-2"}} Delete</button>
   <a href="/removed">Cancel</a>
 </form>
 {{end}}

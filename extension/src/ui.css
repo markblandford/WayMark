@@ -1,55 +1,69 @@
-:root { color-scheme: light dark; --accent: #2f6fd8; --warn: #b26a00; --bad: #c62828; }
-body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; }
-body.popup { width: 22rem; }
-main { max-width: 36rem; margin: 0 auto; }
-h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
-h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
-label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
-input { width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
-button { font: inherit; padding: .35rem .8rem; margin: .5rem .5rem 0 0; cursor: pointer; }
-.hint { color: GrayText; font-size: .9em; margin: .25rem 0 0; }
-.message { margin: .75rem 0; padding: .5rem .75rem; border-radius: 4px; }
+/* Extension-only layout for the popup and options page. Colours, type and
+   components come from waymark.css (shared with the web app; its colour
+   roles are contrast-checked by internal/web/contrast_test.go). Use only
+   --wm-* roles here, never raw colours. */
+
+body { max-width: none; padding: var(--size-3) var(--size-4); }
+main { max-width: 40rem; margin: 0 auto; }
+h1 { font-size: var(--font-size-4); margin: 0 0 var(--size-3); }
+h2 { font-size: var(--font-size-2); }
+label { display: block; margin: var(--size-3) 0 var(--size-1); }
+input[type="url"], input[type="password"], input[type="text"] { width: 100%; }
+button { margin: var(--size-2) var(--size-2) 0 0; }
+
+/* Messages: a card with the trail stripe; text stays --wm-text (checked). */
+.message { margin: var(--size-3) 0; padding: var(--size-2) var(--size-3); border-radius: var(--radius-2);
+  background: var(--wm-surface); border: var(--border-size-1) solid var(--wm-divider); }
 .message:empty { display: none; }
-.message.ok { background: color-mix(in srgb, green 12%, transparent); }
-.message.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); }
-#status { border-left: 4px solid var(--accent); padding: .25rem .75rem; margin: .5rem 0; }
-#status[data-badge="II"] { border-color: var(--warn); }
-#status[data-badge="!"] { border-color: var(--bad); }
-#status-headline { font-weight: 600; margin: 0; }
-#status-detail { margin: .25rem 0 0; }
-button.primary { font-weight: 600; }
+.message.ok { border-left: 4px solid var(--wm-stripe); }
+.message.bad { border-left: 4px solid var(--wm-focus); font-weight: var(--font-weight-6); }
 
-label.check { font-weight: normal; display: flex; gap: .5rem; align-items: center; }
-/* Popup: fixed width, height follows content (browsers resize popups). */
-body.popup { width: 360px; box-sizing: border-box; padding: .75rem 1rem; }
+/* Sync status: the stripe says "needs you" when there's a badge. */
+#status { border-left: 4px solid var(--wm-divider); padding: var(--size-1) var(--size-3); margin: var(--size-2) 0; }
+#status[data-badge="?"], #status[data-badge="!"] { border-left-color: var(--wm-stripe); }
+#status-headline { font-weight: var(--font-weight-6); margin: 0; }
+#status-detail { margin: var(--size-1) 0 0; }
+
+label.check { font-weight: var(--font-weight-4); display: flex; gap: var(--size-2); align-items: center; }
+
+/* ---- Popup: fixed width, height follows content ---- */
+body.popup { width: 360px; padding: var(--size-2) var(--size-3); }
 .popup-head { display: flex; align-items: center; justify-content: space-between; }
-.popup-head h1 { margin: 0; }
-button.icon { margin: 0; padding: .1rem .4rem; background: none; border: none; font-size: 1.2rem; }
-.page-head { display: flex; gap: .6rem; align-items: flex-start; margin: .75rem 0 .25rem; }
+.popup-head h1 { margin: 0; display: flex; gap: var(--size-2); align-items: center; font-size: var(--font-size-3); }
+.popup-head h1 img { width: 1.4em; height: 1.4em; }
+button.icon-button { margin: 0; padding: var(--size-1); border-color: transparent; background: none; color: var(--wm-text); }
+button.icon-button svg.icon { width: 1.3em; height: 1.3em; }
+.page-head { display: flex; gap: var(--size-2); align-items: flex-start; margin: var(--size-3) 0 var(--size-1); }
 .page-id { min-width: 0; }
-#page-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#page-title { margin: 0; font-weight: var(--font-weight-6); overflow-wrap: anywhere; }
 #page-url { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#thumb { flex: none; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); object-fit: cover; }
-.actions { display: flex; align-items: baseline; gap: .75rem; }
-.actions button { margin: .5rem 0 0; }
-#capture-result { margin: .25rem 0 0; }
+#thumb { flex: none; border: var(--border-size-1) solid var(--wm-divider); border-radius: var(--radius-2); object-fit: cover; }
+.actions { display: flex; align-items: center; gap: var(--size-3); flex-wrap: wrap; }
+.actions button { margin: var(--size-2) 0 0; }
+.actions a { display: inline-flex; gap: var(--size-1); align-items: center; margin-top: var(--size-2); }
+#capture-result { margin: var(--size-1) 0 0; }
 #capture-result:empty { display: none; }
-.row { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
-.row h2, .row p { margin: .75rem 0 .25rem; }
-.note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; border-left: 3px solid color-mix(in srgb, currentColor 20%, transparent); padding-left: .5rem; }
+#note-section { background: var(--wm-surface); border: var(--border-size-1) solid var(--wm-divider); border-radius: var(--radius-3); padding: var(--size-1) var(--size-3) var(--size-2); margin-top: var(--size-3); }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--size-2); }
+.row h2, .row p { margin: var(--size-2) 0 var(--size-1); }
+.row a { display: inline-flex; gap: var(--size-1); align-items: center; }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; border-left: 3px solid var(--wm-divider); padding-left: var(--size-2); }
 .note.expanded { max-height: 20rem; overflow: auto; } /* a very long note scrolls inside, not the popup */
-button.link { background: none; border: none; padding: 0; margin: .25rem 0 0; color: LinkText; text-decoration: underline; }
-#note-status { margin: .75rem 0 0; }
-details#sync { margin-top: .75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding-top: .5rem; }
-details#sync summary { cursor: pointer; font-weight: 600; }
+button.link { background: none; border: none; padding: 0; margin: var(--size-1) 0 0; color: var(--wm-link); text-decoration: underline; }
+#note-status { margin: var(--size-3) 0 0; }
+details#sync { margin-top: var(--size-3); border-top: var(--border-size-1) solid var(--wm-divider); padding-top: var(--size-2); }
+details#sync summary { cursor: pointer; font-weight: var(--font-weight-6); display: flex; gap: var(--size-1); align-items: center; }
 
-/* Options: setup steps */
-ol.steps { padding-left: 1.25rem; }
-ol.steps > li { margin: 0 0 1.25rem; padding-left: .25rem; }
-ol.steps h3 { font-size: 1rem; margin: 0 0 .25rem; }
-ol.steps > li[data-state="done"] > h3::after { content: " ✓"; color: green; }
-ol.steps > li[data-state="locked"] { opacity: .5; }
-#setup > summary { cursor: pointer; font-weight: 600; margin: 1rem 0 .5rem; }
-#first-sync-choice { border: none; padding: 0; margin: .5rem 0; }
-#first-sync-choice legend { font-weight: 600; padding: 0; }
-.suggested { color: GrayText; }
+/* ---- Options: setup steps ---- */
+ol.steps { padding-left: var(--size-5); }
+ol.steps > li { margin: 0 0 var(--size-4); padding: var(--size-2) var(--size-3) var(--size-2) var(--size-4);
+  background: var(--wm-surface); border: var(--border-size-1) solid var(--wm-divider); border-radius: var(--radius-3); }
+ol.steps h3 { margin: 0 0 var(--size-1); display: flex; gap: var(--size-2); align-items: center; }
+ol.steps .done-mark { display: none; color: var(--wm-link); }
+ol.steps > li[data-state="done"] .done-mark { display: inline; }
+ol.steps > li[data-state="locked"] { opacity: 0.55; }
+#setup > summary { cursor: pointer; font-weight: var(--font-weight-6); margin: var(--size-4) 0 var(--size-2); }
+#setup { background: none; box-shadow: none; border: 0; padding: 0; }
+#first-sync-choice { border: none; padding: 0; margin: var(--size-2) 0; }
+#first-sync-choice legend { font-weight: var(--font-weight-6); padding: 0; }
+.suggested { color: var(--wm-muted); }

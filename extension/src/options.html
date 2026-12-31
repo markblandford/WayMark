@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <title>WayMark options</title>
+  <link rel="stylesheet" href="open-props.css">
+  <link rel="stylesheet" href="waymark.css">
   <link rel="stylesheet" href="ui.css">
   <script type="module" src="options.js"></script>
 </head>
 <body>
 <main>
-  <h1>WayMark</h1>
+  <h1><img src="icons/waymark.svg" alt="" width="28" height="28"> WayMark</h1>
   <p>WayMark keeps this browser's bookmarks in sync with your WayMark server and your other browsers.</p>
 
   <section id="setup-done" hidden>
-    <h2>Set up ✓</h2>
+    <h2><svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg> Set up</h2>
     <p id="setup-done-text"></p>
   </section>
 
@@ -21,31 +23,31 @@
     <form id="settings">
       <ol class="steps">
         <li data-step="server" data-state="current">
-          <h3>Your WayMark server</h3>
+          <h3><svg class="icon done-mark" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg>Your WayMark server</h3>
           <label for="server">Server address</label>
           <input id="server" name="server" type="url" placeholder="https://waymark.example.com" autocomplete="off" required>
         </li>
         <li data-step="key" data-state="locked">
-          <h3>Create a device key</h3>
+          <h3><svg class="icon done-mark" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg>Create a device key</h3>
           <p><a id="devices-link" href="#" target="_blank" rel="noopener">Open the Devices page</a> in WayMark, create a key for this browser, and copy it.</p>
           <label for="key">Device key</label>
           <input id="key" name="key" type="password" placeholder="wm_…" autocomplete="off" spellcheck="false">
           <p class="hint" id="key-hint">It is stored only in this browser.</p>
         </li>
         <li data-step="save" data-state="locked">
-          <h3>Save and connect</h3>
+          <h3><svg class="icon done-mark" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg>Save and connect</h3>
           <p class="hint">Your browser asks to allow access to your server; then the connection is tested.</p>
           <button type="submit" class="primary">Save</button>
           <button type="button" id="test">Test connection</button>
           <p class="message" id="message" role="status"></p>
         </li>
         <li data-step="browser-sync" data-state="locked">
-          <h3>Turn off your browser's own bookmark sync</h3>
+          <h3><svg class="icon done-mark" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg>Turn off your browser's own bookmark sync</h3>
           <p class="hint" id="browser-sync-tip"><strong>Tip:</strong> turn off your browser's own bookmark sync for this profile (Chrome Sync or Firefox Sync, bookmarks only). WayMark keeps your bookmarks in sync, and running both causes unnecessary prompts.</p>
           <label class="check"><input type="checkbox" id="browser-sync-done"> Done</label>
         </li>
         <li data-step="first-sync" data-state="locked">
-          <h3>First sync</h3>
+          <h3><svg class="icon done-mark" aria-hidden="true" focusable="false"><use href="icons.svg#check"></use></svg>First sync</h3>
           <div id="first-sync-preview"><p class="hint">Available once connected.</p></div>
           <fieldset id="first-sync-choice" hidden>
             <legend>Which bookmarks should this browser have?</legend>

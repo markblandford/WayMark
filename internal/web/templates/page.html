@@ -9,8 +9,8 @@
 {{else}}
 <div class="notice removed" role="status">
   <p>This page's bookmark was removed{{if not .RemovedAt.IsZero}} on {{when .RemovedAt}}{{end}}. It's kept in <a href="/removed">Removed</a> because it has a note.</p>
-  <form method="post" action="/pages/{{.ID}}/rebookmark" class="inline"><button type="submit">Bookmark again</button></form>
-  <a href="/pages/{{.ID}}/delete">Delete</a>
+  <form method="post" action="/pages/{{.ID}}/rebookmark" class="inline"><button type="submit">{{icon "bookmark"}} Bookmark again</button></form>
+  <a href="/pages/{{.ID}}/delete">{{icon "trash-2"}} Delete</a>
 </div>
 {{end}}
 {{with .Notes}}<div class="notes">{{linkify .}}</div>{{end}}
@@ -42,7 +42,7 @@
 <p class="hint">Don't want WayMark to contact this site? {{range $i, $l := .Data.IgnoreLinks}}{{if $i}} · {{end}}<a href="{{$l.Href}}">Ignore {{$l.Name}}</a>{{end}}</p>
 {{end}}
 {{if and .Data.Fetching (not .Data.Page.Ignored)}}
-<form method="post" action="/pages/{{.Data.Page.ID}}/fetch" class="inline"><button type="submit">Fetch again</button></form>
+<form method="post" action="/pages/{{.Data.Page.ID}}/fetch" class="inline"><button type="submit">{{icon "refresh-cw"}} Fetch again</button></form>
 {{with .Data.Fetched}}<p class="notice" role="status">{{if eq . "ok"}}Fetched the page's details again.{{else}}Fetching again didn't work; see above.{{end}}</p>{{end}}
 {{end}}
 

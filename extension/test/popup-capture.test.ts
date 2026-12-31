@@ -68,7 +68,7 @@ test('the popup puts this page first, then the note, then sync', async () => {
   assert.ok(at(/<section id="page"/) < at(/<section id="note-section"/), 'page before note');
   assert.ok(at(/<section id="note-section"/) < at(/<details id="sync">/), 'note before sync');
   assert.match(html, /id="capture-btn" class="primary" disabled>Checking this page…</);
-  assert.match(html, /id="open-options" class="icon" aria-label="Options"/);
+  assert.match(html, /id="open-options" class="icon-button" aria-label="Options"/);
   assert.doesNotMatch(html, /<textarea/, 'no editor in the popup');
 });
 

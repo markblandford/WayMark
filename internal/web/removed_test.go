@@ -30,9 +30,9 @@ func setupRemoved(t *testing.T) (*env, string) {
 func TestRemovedPage_ListAndCount(t *testing.T) {
 	t.Parallel()
 	e, _ := setupRemoved(t)
-	want(t, e.web("GET", "/pages", "friend@example.com", nil), 200, `<a href="/removed">Removed (2)</a>`)
+	want(t, e.web("GET", "/pages", "friend@example.com", nil), 200, `<a href="/removed">`, "Removed (2)</a>")
 	r := e.web("GET", "/removed", "friend@example.com", nil)
-	want(t, r, 200, "salary review notes", "holiday plans", "Bookmark again", `href="/pages/`, `/delete">Delete</a>`)
+	want(t, r, 200, "salary review notes", "holiday plans", "Bookmark again", `href="/pages/`, "Delete</a>")
 	if strings.Contains(r.body, "Live page") {
 		t.Error("a bookmarked page in Removed")
 	}
@@ -135,7 +135,7 @@ func TestPageView_Removed(t *testing.T) {
 	e, _ := setupRemoved(t)
 	id := e.pageID("https://hr.example/salary")
 	want(t, e.web("GET", "/pages/"+id, "friend@example.com", nil), 200,
-		"This page's bookmark was removed on ", `action="/pages/`+id+`/rebookmark"`, `href="/pages/`+id+`/delete">Delete</a>`,
+		"This page's bookmark was removed on ", `action="/pages/`+id+`/rebookmark"`, `href="/pages/`+id+`/delete">`, "Delete</a>",
 		`<textarea id="notes"`) // the note is still editable
 	live := e.pageID("https://live.example/")
 	if strings.Contains(e.web("GET", "/pages/"+live, "friend@example.com", nil).body, "bookmark was removed") {

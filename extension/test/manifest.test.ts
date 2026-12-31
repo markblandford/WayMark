@@ -25,3 +25,24 @@ test('Firefox declares bookmarks and search terms as collected data', () => {
     required: ['bookmarksInfo', 'searchTerms'],
   });
 });
+
+test('the toolbar icons exist, drawn from the WayMark mark', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const [size, path] of Object.entries(base.icons as Record<string, string>)) {
+    assert.ok(existsSync(join(import.meta.dirname, '..', path)), `icon ${size}: ${path}`);
+  }
+});
+
+test('popup and options: icons hidden from screen readers, icon-only buttons labelled', () => {
+  for (const page of ['popup.html', 'options.html']) {
+    const html = readFileSync(join(import.meta.dirname, '..', 'src', page), 'utf8');
+    for (const svg of html.match(/<svg[^>]*>/g) ?? []) {
+      assert.match(svg, /aria-hidden="true"/, `${page}: ${svg}`);
+    }
+    for (const [whole, attrs, inner] of html.matchAll(/<(?:a|button)\b([^>]*)>([\s\S]*?)<\/(?:a|button)>/g)) {
+      const text = inner!.replace(/<[^>]+>/g, '').trim();
+      if (!text && inner!.includes('<svg')) assert.match(attrs!, /aria-label=/, `${page}: icon-only control without a label: ${whole}`);
+    }
+    assert.doesNotMatch(html, /[⚙✓✕]/, `${page} still uses a text symbol`);
+  }
+});

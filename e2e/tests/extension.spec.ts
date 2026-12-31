@@ -12,6 +12,16 @@ const test = base.extend<{}, { extContext: BrowserContext; sw: Worker; extension
       channel: 'chromium', // the full Chromium build, which supports extensions headless
       args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
     });
+    // Installing opens the options page (guided setup). Wait for that tab and
+    // close it, so it can't take over a tab a test is navigating.
+    for (let i = 0; i < 50; i++) {
+      const options = context.pages().find((p) => p.url().endsWith('/options.html'));
+      if (options) {
+        await options.close();
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     await use(context);
     await context.close();
   }, { scope: 'worker' }],
@@ -349,3 +359,25 @@ test('popup shows the note and opens WayMark to edit it', async ({ extContext, e
   await popup.close();
   await site.close();
 });
+
+test('the popup and options follow the system colour scheme', async ({ extContext, extensionId }) => {
+  for (const file of ['popup.html', 'options.html']) {
+    const p = await extContext.newPage();
+    for (const [scheme, dark] of [['light', false], ['dark', true]] as const) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await p.goto(`chrome-extension://${extensionId}/${file}`);
+      const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const [r, g, b] = bg.match(/\d+/g)!.map(Number);
+      const light = (r! + g! + b!) / 3 > 128;
+      expect(light, `${file} in ${scheme} mode: ${bg}`).toBe(!dark);
+    }
+    await expect(p.locator('svg.icon').first()).toBeAttached();
+    await p.close();
+  }
+  // The options control is announced by name.
+  const popup = await extContext.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByRole('button', { name: 'Options' })).toBeVisible();
+  await popup.close();
+});
+

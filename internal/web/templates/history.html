@@ -20,7 +20,7 @@
         <a href="/history/{{.Number}}">View</a>
         {{if not .Current}}
         <form class="inline" method="post" action="/history/{{.Number}}/restore">
-          <button type="submit" aria-label="Restore version {{.Number}}">Restore</button>
+          <button type="submit" aria-label="Restore version {{.Number}}">{{icon "history"}} Restore</button>
         </form>
         {{end}}
       </td>
@@ -47,7 +47,7 @@
       <td>
         <a href="/history/snapshots/{{.ID}}">View</a>
         <form class="inline" method="post" action="/history/snapshots/{{.ID}}/restore">
-          <button type="submit" aria-label="Restore snapshot {{.ID}} from {{.DeviceName}}">Restore</button>
+          <button type="submit" aria-label="Restore snapshot {{.ID}} from {{.DeviceName}}">{{icon "history"}} Restore</button>
         </form>
       </td>
     </tr>

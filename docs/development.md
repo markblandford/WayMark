@@ -105,3 +105,70 @@ To try the build in a browser:
 
 For a manual run against a local server, start a dev build of the server first (see above). Then use `http://127.0.0.1:8080` as the server URL in the extension's options.
 
+
+## Look and feel
+
+WayMark's web app, popup and options page share one look, built on [Open Props](https://open-props.style) design tokens, with WCAG 2.2 AA contrast in light and dark.
+
+### Files
+
+All in `internal/web/static/`, embedded by the server and copied into the extension by `extension/build.mjs`:
+
+| File | What |
+|---|---|
+| `open-props.css` | Open Props tokens (colours, sizes, fonts, radii, shadows), vendored; don't edit |
+| `waymark.css` | WayMark's colour roles, base styles and components |
+| `icons.svg` | A sprite of the [Lucide](https://lucide.dev) icons WayMark uses, vendored; don't edit |
+| `waymark.svg` | WayMark's mark: the favicon, and the source of the extension's toolbar icons |
+
+The extension's `extension/src/ui.css` adds only popup and options layout, using the same roles. Pages never use inline styles or scripts; the server's security policy forbids them.
+
+### Colour roles
+
+Components use only the `--wm-*` roles defined at the top of `waymark.css`, never raw colours or Open Props tokens. Each role has a light value and a dark value (chosen by the system setting):
+
+- **`bg`, `surface`:** page and card backgrounds;
+- **`text`, `muted`:** body text and hints;
+- **`link`:** links and text buttons (cyan);
+- **`accent`, `on-accent`:** the primary button's fill and its text;
+- **`mark`, `on-mark`:** search highlights and active filter chips (orange) and their text;
+- **`stripe`:** the trail stripe, never behind text;
+- **`border`, `focus`, `divider`:** control borders, the keyboard focus ring, and decorative lines.
+
+**The trail stripe** (a short orange bar, like a painted trail marker) marks "you are here": the current nav section, active filters, the primary button and the current setup step.
+
+### The contrast test
+
+`internal/web/contrast_test.go` reads `open-props.css` and `waymark.css` and checks every declared text and background pair at 4.5:1, and every UI pair (borders, focus ring, button shape, stripe) at 3:1, in both modes. It also checks the mark's colours. It fails if:
+- any pair falls short (it names the pair, mode and ratio);
+- a `color:` uses a role no pair checks;
+- the extension's `ui.css` uses a raw colour.
+
+```sh
+go test ./internal/web/ -run Contrast
+```
+
+**To add a colour:** add a role (light and dark values) to `waymark.css`, add its pairs to `contrastPairs` in the test, and run the test. Adjust the values along the Open Props scale until it passes.
+
+### Icons
+
+Templates draw an icon with `{{icon "name"}}`, the extension with `<svg class="icon" aria-hidden="true" focusable="false"><use href="icons.svg#name"></use></svg>`. Icons take the text colour and are hidden from screen readers, so put a word next to them, or an `aria-label` on a button that is only an icon. Tests check both.
+
+**To add an icon:**
+1. Add its Lucide name to `ICONS` in `tools/vendor-ui.mjs`.
+2. Add it to `iconNames` in `internal/web/pages.go`.
+3. Re-run the script:
+
+```sh
+cd extension && npm ci && node ../tools/vendor-ui.mjs
+```
+
+The same command updates Open Props or Lucide after changing their pinned versions in `extension/package.json`. The outputs are committed.
+
+### The toolbar icons
+
+`extension/icons/icon-{16,32,48,128}.png` are drawn from `waymark.svg` with Playwright's Chromium. They're committed; re-run only when the mark changes:
+
+```sh
+cd e2e && npm ci && npx playwright install chromium && node scripts/render-icons.mjs
+```

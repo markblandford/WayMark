@@ -424,3 +424,21 @@ func (s *server) deletePage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/removed?deleted=1", http.StatusSeeOther)
 	}
 }
+
+// iconNames are the icons in static/icons.svg (tools/vendor-ui.mjs).
+var iconNames = map[string]bool{
+	"search": true, "settings": true, "bookmark": true, "inbox": true, "notebook-pen": true, "tag": true,
+	"folder": true, "globe": true, "history": true, "monitor-smartphone": true, "camera": true, "archive": true,
+	"trash-2": true, "refresh-cw": true, "check": true, "x": true, "external-link": true, "eye-off": true,
+	"chevron-right": true, "log-out": true,
+}
+
+// icon draws a sprite icon in the text colour. It's always hidden from
+// assistive technology: the text next to it, or the control's aria-label,
+// says what it means.
+func icon(name string) template.HTML {
+	if !iconNames[name] {
+		panic("unknown icon " + name) // a template mistake, caught by tests
+	}
+	return template.HTML(`<svg class="icon" aria-hidden="true" focusable="false"><use href="/static/icons.svg#` + name + `"></use></svg>`)
+}

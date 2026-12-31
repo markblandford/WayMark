@@ -9,7 +9,7 @@
 <p>It covers {{.Site.Pages}} of your pages. WayMark will stop contacting {{.Site.Host}} and the sites below it, and remove the titles, descriptions and icons it fetched from them. Your bookmark titles, notes and tags stay.</p>
 <form method="post" action="/ignored">
   <input type="hidden" name="site" value="{{.Site.Host}}">
-  <button type="submit">Ignore {{.Site.Host}}</button>
+  <button type="submit" class="primary">{{icon "eye-off"}} Ignore {{.Site.Host}}</button>
   <a href="{{.Return}}">Cancel</a>
 </form>
 {{end}}

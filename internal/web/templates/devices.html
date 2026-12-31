@@ -30,7 +30,7 @@
       <td>{{when .LastUsedAt}}</td>
       <td>
         <form class="inline" method="post" action="/devices/{{.ID}}/revoke">
-          <button type="submit" aria-label="Revoke {{.Name}}">Revoke</button>
+          <button type="submit" aria-label="Revoke {{.Name}}">{{icon "trash-2"}} Revoke</button>
         </form>
       </td>
     </tr>

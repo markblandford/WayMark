@@ -58,6 +58,12 @@ func New(d Deps) (http.Handler, error) {
 		"linkify":   linkify,
 		"labelHref": labelHref,
 		"preview":   notePreview,
+		"icon":      icon,
+		// current reports whether a path is in a section: "/pages" matches
+		// "/pages" and "/pages/12" (the nav's "you are here" stripe).
+		"current": func(path, section string) bool {
+			return path == section || strings.HasPrefix(path, section+"/")
+		},
 		"labelPath": func(segs []string) string { return strings.Join(segs, pages.PathSeparator) },
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
@@ -74,6 +80,10 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
 	site.HandleFunc("GET /pages", s.pagesList)
 	site.HandleFunc("GET /static/search.js", serveStatic("static/search.js", "text/javascript; charset=utf-8"))
+	site.HandleFunc("GET /static/open-props.css", serveStatic("static/open-props.css", "text/css; charset=utf-8"))
+	site.HandleFunc("GET /static/waymark.css", serveStatic("static/waymark.css", "text/css; charset=utf-8"))
+	site.HandleFunc("GET /static/icons.svg", serveStatic("static/icons.svg", "image/svg+xml"))
+	site.HandleFunc("GET /static/waymark.svg", serveStatic("static/waymark.svg", "image/svg+xml"))
 	site.HandleFunc("GET /domains", s.domains)
 	site.HandleFunc("GET /ignored", s.ignoredList)
 	site.HandleFunc("POST /ignored", s.ignoredAdd)
@@ -134,7 +144,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'") // no inline styles or scripts
 		h.Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
@@ -146,6 +156,7 @@ type page struct {
 	User   users.User
 	Data   any
 	Search searchBox
+	Path   string // the request path, for the nav's current section
 }
 
 // searchBox is the nav search form's state. On the Pages list it shows the
@@ -176,7 +187,7 @@ func searchBoxFor(r *http.Request) searchBox {
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	u, _ := auth.UserFrom(r.Context())
 	var buf bytes.Buffer
-	if err := s.tmpl.ExecuteTemplate(&buf, name, page{Title: title, User: u, Data: data, Search: searchBoxFor(r)}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(&buf, name, page{Title: title, User: u, Data: data, Search: searchBoxFor(r), Path: r.URL.Path}); err != nil {
 		s.Logger.Error("render template", "template", name, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

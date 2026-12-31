@@ -46,7 +46,7 @@ func TestIgnoredPage_AddRemove(t *testing.T) {
 	if strings.Contains(page.body, "<td>mybank.com</td>") {
 		t.Error("still listed")
 	}
-	want(t, e.web("GET", "/pages", "friend@example.com", nil), 200, `<a href="/ignored">Ignored sites</a>`)
+	want(t, e.web("GET", "/pages", "friend@example.com", nil), 200, `<a href="/ignored">`, "Ignored sites</a>")
 }
 
 func TestIgnoreShortcut_Confirm(t *testing.T) {
@@ -79,7 +79,7 @@ func TestIgnoreShortcut_FromDomains(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(bankTree)
 	want(t, e.web("GET", "/domains", "friend@example.com", nil), 200,
-		`<a href="/ignored/confirm?return=%2Fdomains&amp;site=mybank.com" aria-label="Ignore mybank.com">Ignore</a>`, `<a href="/ignored">Ignored sites</a>`)
+		`<a href="/ignored/confirm?return=%2Fdomains&amp;site=mybank.com" aria-label="Ignore mybank.com">Ignore</a>`, `<a href="/ignored">`, "Ignored sites</a>")
 }
 
 func TestPageView_Ignored(t *testing.T) {

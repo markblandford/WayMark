@@ -131,7 +131,7 @@ async function renderNotes(): Promise<void> {
 
   const links = editLinks(s.origin, p.id, p.notes !== '');
   const editNote = $('edit-note') as HTMLAnchorElement;
-  editNote.textContent = links.note.label;
+  $('edit-note-label').textContent = links.note.label; // the icon stays
   editNote.href = links.note.href;
   ($('edit-tags') as HTMLAnchorElement).href = links.tags.href;
   fullNote = p.notes;

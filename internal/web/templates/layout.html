@@ -5,54 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
 <script src="/static/search.js" defer></script>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1rem; line-height: 1.5; }
-  nav { display: flex; gap: 1rem; align-items: baseline; border-bottom: 1px solid #ccc; padding-bottom: .5rem; margin-bottom: 1rem; }
-  nav .who { margin-left: auto; color: #555; font-size: .9rem; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eee; }
-  form.inline { display: inline; }
-  .notice { background: #eef6ee; border: 1px solid #9c9; padding: .75rem; margin: 1rem 0; }
-  .error { background: #fbeeee; border: 1px solid #c99; padding: .75rem; margin: 1rem 0; }
-  .notes { white-space: pre-wrap; border-left: 3px solid #ccc; padding: .25rem .75rem; margin: 1rem 0; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; }
-  .filters a[aria-current] { font-weight: 600; }
-  li.separator { list-style: none; }
-  img.icon { vertical-align: -2px; }
-  img.thumb { float: left; margin: .15rem .6rem .15rem 0; border: 1px solid #ddd; object-fit: cover; }
-  figure.capture { margin: 1rem 0; }
-  figure.capture img { max-width: 100%; height: auto; border: 1px solid #ddd; }
-  figure.capture figcaption { color: GrayText; font-size: .9rem; }
-  small.desc { color: GrayText; display: block; max-width: 40rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fetched h2 { font-size: 1rem; }
-  nav form.search { margin-left: auto; }
-  nav form.search input { width: 12rem; font: inherit; }
-  nav form.search + .who { margin-left: 0; }
-  small.snippet { color: GrayText; display: block; }
-  nav { flex-wrap: wrap; }
-  .with-sidebar { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: 1.5rem; }
-  @media (max-width: 40rem) { .with-sidebar { grid-template-columns: 1fr; } }
-  #sidebar h2 { font-size: 1rem; margin: .5rem 0; }
-  ul.labels { list-style: none; padding-left: .75rem; margin: 0; }
-  ul.labels small, ul.browse small { color: GrayText; }
-  ul.browse { list-style: none; padding-left: 0; }
-  ul.browse li { padding: .2rem 0; }
-  a.chip { display: inline-block; border: 1px solid #999; border-radius: 1rem; padding: 0 .6rem; text-decoration: none; }
-  a[aria-current] { font-weight: 600; }
-  li.separator hr { border: 0; border-top: 1px dashed #bbb; }
-  code.key { display: block; padding: .5rem; background: #f4f4f4; word-break: break-all; font-size: 1rem; }
-</style>
+<link rel="stylesheet" href="/static/open-props.css">
+<link rel="stylesheet" href="/static/waymark.css">
+<link rel="icon" href="/static/waymark.svg" type="image/svg+xml">
 </head>
 <body>
 {{if .User.ID}}
-<nav>
-  <a href="/">WayMark</a>
-  <a href="/pages">Pages</a>
-  <a href="/browse">Browse</a>
-  <a href="/add">Add bookmark</a>
-  <a href="/history">History</a>
-  <a href="/devices">Devices</a>
-  {{if .User.IsAdmin}}<a href="/admin/users">Users</a>{{end}}
+<nav class="site" aria-label="WayMark">
+  <a href="/" class="brand"><img src="/static/waymark.svg" alt=""> WayMark</a>
+  <a href="/pages"{{if or (current .Path "/pages") (current .Path "/removed") (current .Path "/domains")}} aria-current="page"{{end}}>{{icon "bookmark"}} Pages</a>
+  <a href="/browse"{{if current .Path "/browse"}} aria-current="page"{{end}}>{{icon "folder"}} Browse</a>
+  <a href="/add"{{if current .Path "/add"}} aria-current="page"{{end}}>{{icon "inbox"}} Add bookmark</a>
+  <a href="/history"{{if current .Path "/history"}} aria-current="page"{{end}}>{{icon "history"}} History</a>
+  <a href="/devices"{{if current .Path "/devices"}} aria-current="page"{{end}}>{{icon "monitor-smartphone"}} Devices</a>
+  {{if .User.IsAdmin}}<a href="/admin/users"{{if current .Path "/admin"}} aria-current="page"{{end}}>Users</a>{{end}}
   <form class="search" action="/pages" method="get" role="search">
     <input type="search" id="search" name="q" value="{{.Search.Query}}" placeholder="Search pages (/)" aria-label="Search pages" maxlength="500">
     {{range .Search.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}

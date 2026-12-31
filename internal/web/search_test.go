@@ -33,7 +33,7 @@ func TestPagesList_SearchWithLabel(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(searchTree)
 	r := e.web("GET", "/pages?q=kube&label=Work", "friend@example.com", nil)
-	want(t, r, 200, "<mark>Kubernetes</mark> networking", "Search: “kube” ✕", "Label: Work ✕")
+	want(t, r, 200, "<mark>Kubernetes</mark> networking", `aria-label="Remove filter Search: “kube”"`, `aria-label="Remove filter Label: Work"`)
 	if strings.Contains(r.body, "at home") {
 		t.Error("Personal page listed")
 	}
@@ -47,7 +47,7 @@ func TestPagesList_RemoveSearchChip(t *testing.T) {
 	e.pushPages(searchTree)
 	r := e.web("GET", "/pages?q=kube&label=Work", "friend@example.com", nil)
 	want(t, r, 200, `href="/pages?label=Work" aria-label="Remove filter Search: “kube”"`)
-	want(t, e.web("GET", "/pages?q=+..+&label=Work", "friend@example.com", nil), 200, "Label: Work ✕")
+	want(t, e.web("GET", "/pages?q=+..+&label=Work", "friend@example.com", nil), 200, `aria-label="Remove filter Label: Work"`)
 	if r := e.web("GET", "/pages?q=+..+", "friend@example.com", nil); strings.Contains(r.body, "Search:") || !strings.Contains(r.body, "Ops log") {
 		t.Error("an empty search shows a chip or hides pages")
 	}
