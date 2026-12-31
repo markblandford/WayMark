@@ -105,6 +105,14 @@ context: |
   - Web routes sit behind Cloudflare Access; /api/ext/* bypasses it and must be authenticated by device key.
   - Dev-only behaviour lives behind the "dev" build tag; production builds must not contain it.
 
+  Look and feel (details in specs/look-and-feel, docs/development.md "Look and feel"):
+  - One look for the web app, popup and options: vendored Open Props tokens plus waymark.css in internal/web/static/,
+    copied into the extension at build. Components use only --wm-* colour roles, never raw colours or tokens.
+  - Every colour pair must pass WCAG 2.2 AA in light and dark (contrast_test.go); add a new role with its pairs.
+  - Cyan for actions and links, orange for marks and the trail stripe (never as text). Light/dark follow the system.
+  - No inline styles or scripts (the security policy forbids them). The hidden attribute must always win over display.
+  - Icons are Lucide only, from the vendored sprite; hidden from screen readers, icon-only controls have a label.
+
   Operations:
   - Backups: scheduled VACUUM INTO snapshots to a mounted volume, keeping the last N, plus a download on the admin page.
     Document paths, schedule, retention and restore for operators.
