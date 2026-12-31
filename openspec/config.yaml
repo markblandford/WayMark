@@ -76,9 +76,11 @@ context: |
     including ignored sites. Automatic capture is an opt-in switch that requests optional all-sites access:
     once per bookmarked page without a capture, never in private windows or on ignored sites, and only
     bookmarked addresses are ever sent to the server. An automatic capture never replaces a click capture.
-  - Notes and tags in the popup (built, specs/popup-notes): only for bookmarked pages; unsaved text is a
-    per-browser draft (30 days). Every note/tag save, from any client, carries the page's edit count
-    (pages.edits) and is refused with the current values if it moved: never let a save skip that check.
+  - The popup (specs/extension-popup, specs/popup-notes) puts the current page first (capture, open), then its
+    note and tags read-only with "Edit note"/"Edit tags" links to the page in WayMark (?edit=note|tags),
+    then a one-line sync status that opens itself only when the user must act. Notes are edited in WayMark,
+    not in the popup. Every note/tag save, from any client, carries the page's edit count (pages.edits)
+    and is refused with the current values if it moved: never let a save skip that check.
   - The server fetches each new page's title, description and favicon once in the background
     (internal/fetch + pages.Worker; built), never screenshots or page text yet. Fetched details are not
     content: they never keep a page alive. The bookmark title stays primary.

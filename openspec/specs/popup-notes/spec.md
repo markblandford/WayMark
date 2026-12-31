@@ -2,70 +2,17 @@
 
 ## Purpose
 
-Lets the user read and edit a page's note and tags from the browser extension's popup while on the page, without losing unsaved text when the popup closes.
+Shows a page's note and tags in the browser extension's popup while the user is on the page, with links to edit them in WayMark, and gives device keys an API for a page's note and tags.
 
 ## Requirements
 
-### Requirement: Note and tags in the popup
-On a page bookmarked in the browser, the popup SHALL show the page's current note and tags from WayMark and SHALL save edits to both with one action, under the same rules as the web view: a plain-text note of at most 100,000 characters and comma-separated tags. While typing tags it SHALL suggest the user's existing tags. On a page that is not bookmarked, the popup SHALL show no note or tags until the page is saved.
-
-#### Scenario: Edit a note from the popup
-- **GIVEN** a bookmarked page with the note "read later"
-- **WHEN** the user opens the popup, changes the note to "read chapter 3" and adds the tag `books`, then saves
-- **THEN** WayMark's view of the page shows the note "read chapter 3" and the tag "books"
-
-#### Scenario: Not bookmarked yet
-- **GIVEN** a page that is not bookmarked
-- **WHEN** the user opens the popup
-- **THEN** it offers "Save page" and no note or tags, and after saving the page they appear
-
-#### Scenario: Tag suggestions
-- **GIVEN** the user has used the tags "Go" and "Reading"
-- **WHEN** the user types `re` in the popup's tags field
-- **THEN** "Reading" is suggested
-
-#### Scenario: Note too long
-- **WHEN** the user saves a note longer than 100,000 characters from the popup
-- **THEN** it is refused with the same message as in the web view, the text stays in the popup, and WayMark's note is unchanged
-
-### Requirement: Saving does not capture
-Saving a note or tags from the popup SHALL NOT capture the page, and capturing SHALL NOT change the note or tags.
-
-#### Scenario: Save a note only
-- **GIVEN** a bookmarked page without a capture
-- **WHEN** the user saves a note from the popup
-- **THEN** the page has the note and still no capture
-
-### Requirement: Unsaved text is kept as a draft
-Text typed in the popup's note or tags and not yet saved SHALL be kept in this browser only, per page, and SHALL be restored and marked "Unsaved draft", with Save and Discard, the next time the popup opens on that page. A draft SHALL be removed when saved or discarded, and drafts older than 30 days SHALL be removed. A draft SHALL be saved under the same conflict check as when it was started.
-
-#### Scenario: Popup closed while typing
-- **GIVEN** the user typed "half a thought" in the popup's note
-- **WHEN** the popup closes without saving and is opened again on the same page
-- **THEN** the note field shows "half a thought" marked as an unsaved draft
-
-#### Scenario: Discard
-- **GIVEN** an unsaved draft is shown
-- **WHEN** the user chooses Discard
-- **THEN** the fields show WayMark's current note and tags and the draft is gone
-
-#### Scenario: Old draft
-- **GIVEN** a draft last changed 31 days ago
-- **WHEN** the popup opens
-- **THEN** the draft is gone
-
-#### Scenario: Draft of a page changed since
-- **GIVEN** a draft started when the page's note was "A", and the note was since changed to "B" in the web view
-- **WHEN** the user saves the draft
-- **THEN** the save is refused as changed elsewhere, showing "B", and the draft text is kept
-
 ### Requirement: Bookmarks not synced yet
-When a page is bookmarked in the browser but not yet known to WayMark, the popup SHALL send the browser's bookmark changes first and then load the page's note and tags, instead of showing an error.
+When a page is bookmarked in the browser but not yet known to WayMark, the popup SHALL say it is sending the bookmark, send the browser's bookmark changes, and then show the page's note and tags, instead of showing an error.
 
 #### Scenario: Just bookmarked
 - **GIVEN** the user bookmarked a page seconds ago and the change has not been sent yet
 - **WHEN** the user opens the popup
-- **THEN** after a short wait the note and tags fields appear for that page
+- **THEN** it says "Sending this bookmark to WayMark…", and then shows "Add note" for that page
 
 ### Requirement: API for a page's note and tags
 With a device key, `GET /api/ext/pages?url=` SHALL return the key owner's page for that address (id, address, title, note, tags and edit count) or 404; `PUT /api/ext/pages/{id}` SHALL save its note and tags given the edit count they started from, answering 409 with the current note, tags and edit count when the page changed since; and `GET /api/ext/tags` SHALL return the owner's tags. Another user's page SHALL be answered as 404.
@@ -81,3 +28,29 @@ With a device key, `GET /api/ext/pages?url=` SHALL return the key owner's page f
 #### Scenario: Another user's page
 - **WHEN** a device asks for or saves a page id that belongs to another user
 - **THEN** the response is 404
+
+### Requirement: Note and tags shown in the popup
+On a page bookmarked in the browser, the popup SHALL show the page's current note and tags from WayMark, read-only, with a long note shortened to its first lines and expandable in place. It SHALL offer "Edit note" ("Add note" when there is none) and "Edit tags", which open the page in WayMark in a new tab, ready to type in the note or tags. On a page that is not bookmarked, the popup SHALL show no note or tags.
+
+#### Scenario: Note shown, edited on the web
+- **GIVEN** a bookmarked page with the note "read chapter 3" and the tag "books"
+- **WHEN** the user opens the popup and chooses "Edit note"
+- **THEN** the popup shows the note and tag, and a new tab opens the page in WayMark with the cursor in the note
+
+#### Scenario: Edit tags
+- **WHEN** the user chooses "Edit tags"
+- **THEN** the page opens in WayMark with its tags section open and the cursor in the tags field
+
+#### Scenario: Long note
+- **GIVEN** a note of twenty lines
+- **WHEN** the user opens the popup
+- **THEN** the first few lines are shown with "Show all", which shows the whole note
+
+#### Scenario: Not bookmarked yet
+- **GIVEN** a page that is not bookmarked
+- **WHEN** the user opens the popup
+- **THEN** it offers "Save page" and no note or tags, and after saving the page, "Add note" appears
+
+#### Scenario: Markup in a note stays text
+- **WHEN** the note contains `<b>bold</b>`
+- **THEN** the popup shows the angle brackets as typed
