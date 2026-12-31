@@ -10,7 +10,19 @@ import { describe } from './status.ts';
 import { INITIAL, migrate, runSync, type State, type StoredState, type Trigger } from './sync.ts';
 
 export const DEBOUNCE_ALARM = 'backup-soon';
-export const DEBOUNCE_MINUTES = 0.5; // about 30 seconds after the last change
+// Changes are sent about 3 seconds after the last one, by a plain timer
+// (enough to collect a burst of edits into one version). The alarm is a
+// backup in case the browser suspends the background script first:
+// browsers allow alarms no sooner than 30 seconds.
+export const QUICK_PUSH_MS = 3_000;
+export const DEBOUNCE_MINUTES = 0.5;
+
+/** Runs fn after ms; returns a function that cancels it. */
+export type Schedule = (fn: () => void, ms: number) => () => void;
+const timerSchedule: Schedule = (fn, ms) => {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
+};
 export const FOCUS_INTERVAL_MS = 5 * 60 * 1000; // at most one focus check every 5 minutes
 
 /** Whether a window gaining focus should check for a newer version. */
@@ -54,7 +66,7 @@ export function afterSettingsSaved(prev: Settings | undefined, next: Settings, s
   return state;
 }
 
-export function wire(b: Browser, now: () => number = Date.now): { sync: (t: Trigger) => Promise<void> } {
+export function wire(b: Browser, now: () => number = Date.now, schedule: Schedule = timerSchedule): { sync: (t: Trigger) => Promise<void> } {
   let importing = false;
   let applying = false;
 
@@ -92,12 +104,23 @@ export function wire(b: Browser, now: () => number = Date.now): { sync: (t: Trig
     await save({ ...next, running: undefined });
   });
 
+  // A change (re)starts the 3-second timer, with the alarm as a backup.
+  let cancelQuick: (() => void) | undefined;
+  function pushSoon() {
+    b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES);
+    cancelQuick?.();
+    cancelQuick = schedule(() => {
+      cancelQuick = undefined;
+      b.alarms.clear(DEBOUNCE_ALARM); // done; the backup isn't needed
+      void sync('change');
+    }, QUICK_PUSH_MS);
+  }
   b.onBookmarksChanged(() => {
-    if (!importing && !applying) b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES);
+    if (!importing && !applying) pushSoon();
   });
   b.onImport(
     () => { importing = true; },
-    () => { importing = false; b.alarms.create(DEBOUNCE_ALARM, DEBOUNCE_MINUTES); },
+    () => { importing = false; pushSoon(); },
   );
   b.alarms.onAlarm((name) => {
     if (name === DEBOUNCE_ALARM) void sync('change');

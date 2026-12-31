@@ -78,6 +78,11 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 | 27 | Delete the Bread page's capture (`sqlite3 waymark.db "DELETE FROM page_captures WHERE kind = 'auto'"`), then open `https://en.wikipedia.org/wiki/Bread` in a **private window** | No capture appears for it |
 | 28 | Ignore `wikipedia.org` on WayMark's Ignored sites page. Bookmark `https://en.wikipedia.org/wiki/Cheese` and open it in a normal window | No capture appears for it, and the Fermentation page keeps its "Saved by you" capture |
 | 29 | Turn **Capture bookmarked pages automatically** off, then select **Sync now** in the popup | "Automatic capture is off…"; Sync now still reaches the server. If the options page shows **Allow access to your WayMark server again**, select it and allow, then Sync now works |
+| 30 | Bookmark `https://www.gnu.org/philosophy/free-sw.html`, and straight away open the popup on it | After a moment, "Note and tags" shows empty fields (the new bookmark was sent first) |
+| 31 | Type the note `read later` and the tag `phi`, choose the suggested tag if one appears, and select **Save** | "Saved."; WayMark's page for it shows the note and the tag |
+| 32 | Type `half a thought` in the note, click on the page so the popup closes, then open the popup again | The note shows `half a thought` and "Unsaved draft." |
+| 33 | Select **Discard** | The note is back to `read later` |
+| 34 | Open WayMark's page for it in a tab, change the note to `from the web` and **Save**. Then, in the popup (opened before that save), change the note to `from the popup` and **Save** | "Changed elsewhere…", with `from the web` shown as the current version, and `from the popup` still in the field. Merge, **Save** again: "Saved." |
 
 **Push a change as the other device** (checks 8 and 10). This adds one bookmark to the toolbar on top of the server's current version:
 

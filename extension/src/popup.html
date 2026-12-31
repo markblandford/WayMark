@@ -21,6 +21,22 @@
     <p id="capture-result" role="status"></p>
     <p class="capture-link"><a id="capture-link" href="#" target="_blank" rel="noopener" hidden>Open in WayMark</a></p>
   </section>
+  <section id="notes-section" data-state="loading">
+    <h2>Note and tags</h2>
+    <p id="notes-status" role="status">Loading…</p>
+    <div id="notes-current" hidden>
+      <p class="hint">Current version in WayMark:</p>
+      <p id="notes-current-note" class="current"></p>
+      <p id="notes-current-tags" class="hint"></p>
+    </div>
+    <label for="notes" class="sr-only">Note</label>
+    <textarea id="notes" rows="6" placeholder="A note about this page" disabled></textarea>
+    <label for="tags" class="sr-only">Tags</label>
+    <input id="tags" type="text" placeholder="Tags, separated by commas" autocomplete="off" disabled>
+    <div id="tag-suggestions" class="suggestions"></div>
+    <button type="button" id="notes-save" class="primary" disabled>Save</button>
+    <button type="button" id="notes-discard" hidden>Discard</button>
+  </section>
   <p><a href="#" id="open-options">Options</a></p>
 </body>
 </html>

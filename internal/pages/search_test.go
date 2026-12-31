@@ -106,7 +106,7 @@ func TestSearch_Fields(t *testing.T) {
 		bm("https://infra.example/", "Platform docs", "Toolbar", "Work", "Infra"),
 		bm("https://other.example/", "Unrelated"))
 	p, _ := f.byKey("https://notes.example/")
-	f.store.Save(ctx, f.userID, p.ID, "the migration took four hours", nil)
+	f.saveCurrent(ctx, f.userID, p.ID, "the migration took four hours", nil)
 	p, _ = f.byKey("https://infra.example/")
 	f.store.RecordFetch(ctx, p.ID, Outcome{Status: "ok", Description: "Using Terraform at scale"}, f.store.now())
 	wantTitles(t, "note", f.search("migration"), "Release notes")
@@ -120,7 +120,7 @@ func TestSearch_KeptPage(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://hr.example/", "HR portal"))
 	p, _ := f.byKey("https://hr.example/")
-	f.store.Save(context.Background(), f.userID, p.ID, "salary review", nil)
+	f.saveCurrent(context.Background(), f.userID, p.ID, "salary review", nil)
 	f.sync(f.userID)
 	rs := f.search("salary")
 	wantTitles(t, "kept", rs, "HR portal")
@@ -187,7 +187,7 @@ func TestSearch_RankTitleOverNote(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://w.example/", "Weekly notes"), bm("https://t.example/", "Terraform modules"))
 	p, _ := f.byKey("https://w.example/")
-	f.store.Save(context.Background(), f.userID, p.ID, "Talked about terraform briefly, then lunch.", nil)
+	f.saveCurrent(context.Background(), f.userID, p.ID, "Talked about terraform briefly, then lunch.", nil)
 	wantTitles(t, "rank", f.search("terraform"), "Terraform modules", "Weekly notes")
 }
 
@@ -221,7 +221,7 @@ func TestSearch_NoteSnippet(t *testing.T) {
 	f.sync(f.userID, bm("https://n.example/", "Ops log"))
 	p, _ := f.byKey("https://n.example/")
 	note := strings.Repeat("Nothing much happened today. ", 20) + "It failed because the migration ran out of disk <script>alert(1)</script>. " + strings.Repeat("More filler text here. ", 20)
-	f.store.Save(context.Background(), f.userID, p.ID, note, nil)
+	f.saveCurrent(context.Background(), f.userID, p.ID, note, nil)
 	rs := f.search("migration")
 	if len(rs) != 1 || rs[0].Match.Snippet == nil {
 		t.Fatalf("%+v", rs)

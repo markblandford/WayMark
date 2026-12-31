@@ -56,7 +56,7 @@ func TestSearch_AfterSave(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://a.example/", "A"))
 	p, _ := f.byKey("https://a.example/")
-	if _, err := f.store.Save(context.Background(), f.userID, p.ID, "ask Sam about quotas", []string{"Capacity"}); err != nil {
+	if _, err := f.saveCurrent(context.Background(), f.userID, p.ID, "ask Sam about quotas", []string{"Capacity"}); err != nil {
 		t.Fatal(err)
 	}
 	sameKeys(t, "note", f.indexed(f.userID, "quotas"), "https://a.example/")
@@ -68,10 +68,10 @@ func TestSearch_DeletedPage(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://kube.example/", "Kubernetes"), bm("https://kept.example/", "Kubernetes notes"))
 	p, _ := f.byKey("https://kept.example/")
-	f.store.Save(context.Background(), f.userID, p.ID, "keep me", nil)
+	f.saveCurrent(context.Background(), f.userID, p.ID, "keep me", nil)
 	f.sync(f.userID) // both unbookmarked; only the one with a note is kept
 	sameKeys(t, "after removal", f.indexed(f.userID, "kubernetes"), "https://kept.example/")
-	f.store.Save(context.Background(), f.userID, p.ID, "", nil) // now deleted by Save
+	f.saveCurrent(context.Background(), f.userID, p.ID, "", nil) // now deleted by Save
 	sameKeys(t, "after save", f.indexed(f.userID, "kubernetes"))
 	var n int
 	f.db.QueryRow(`SELECT COUNT(*) FROM page_search`).Scan(&n)

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestPagesList_FilterByTag(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.pushPages(twoFolders)
-	r := e.web("POST", "/pages/"+e.pageID("https://a.example/"), "friend@example.com", url.Values{"tags": {"Fruit, red"}})
+	r := e.web("POST", "/pages/"+e.pageID("https://a.example/"), "friend@example.com", e.withEdits(e.pageID("https://a.example/"), url.Values{"tags": {"Fruit, red"}}))
 	if r.code != 303 {
 		t.Fatalf("save: %d %s", r.code, r.body)
 	}
@@ -89,7 +90,7 @@ func TestPagesList_FilterNotBookmarked(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	key := e.pushPages(twoFolders)
-	e.web("POST", "/pages/"+e.pageID("https://z.example/"), "friend@example.com", url.Values{"notes": {"keep me"}})
+	e.web("POST", "/pages/"+e.pageID("https://z.example/"), "friend@example.com", e.withEdits(e.pageID("https://z.example/"), url.Values{"notes": {"keep me"}}))
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"base":1,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}`)
 	want(t, r, 200)
 	rows := tableRows(e.web("GET", "/pages?bookmarked=no", "friend@example.com", nil).body)
@@ -112,7 +113,7 @@ func TestPageView_NoteRendering(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"**Read** https://go.dev/doc\r\n<script>alert(1)</script>"}})
+	e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {"**Read** https://go.dev/doc\r\n<script>alert(1)</script>"}}))
 	page := e.web("GET", "/pages/"+id, "friend@example.com", nil)
 	want(t, page, 200, "**Read** <a href=\"https://go.dev/doc\"", "&lt;script&gt;alert(1)&lt;/script&gt;")
 	if strings.Contains(page.body, "<script>alert") {
@@ -125,7 +126,7 @@ func TestPageSave_NotesAndTags(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	r := e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"line 1\r\nline 2"}, "tags": {" Go, learning ,go,, Reading "}})
+	r := e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {"line 1\r\nline 2"}, "tags": {" Go, learning ,go,, Reading "}}))
 	if r.code != 303 || r.loc != "/pages/"+id+"?saved=1" {
 		t.Fatalf("%d %s", r.code, r.loc)
 	}
@@ -149,8 +150,8 @@ func TestPageSave_TooLong400(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	want(t, e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {strings.Repeat("x", pages.MaxNotes+1)}}), 400, "a note can be at most")
-	want(t, e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"tags": {strings.Repeat("t", 101)}}), 400, "a tag can be at most")
+	want(t, e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {strings.Repeat("x", pages.MaxNotes+1)}})), 400, "a note can be at most")
+	want(t, e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"tags": {strings.Repeat("t", 101)}})), 400, "a tag can be at most")
 }
 
 func TestPageView_OtherUser404(t *testing.T) {
@@ -167,7 +168,7 @@ func TestPageSave_OtherUser404(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	want(t, e.web("POST", "/pages/"+id, "admin@example.com", url.Values{"notes": {"hijack"}}), 404)
+	want(t, e.web("POST", "/pages/"+id, "admin@example.com", e.withEdits(id, url.Values{"notes": {"hijack"}})), 404)
 	p, _ := pages.NewStore(e.db).Get(context.Background(), e.friend.ID, mustInt(id))
 	if p.Notes != "" {
 		t.Error("another user's save changed the page")
@@ -179,7 +180,7 @@ func TestPageSave_CrossSiteRejected(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	want(t, e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"x"}}, "Sec-Fetch-Site", "cross-site"), 403)
+	want(t, e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {"x"}}), "Sec-Fetch-Site", "cross-site"), 403)
 }
 
 func TestPageSave_UnbookmarkedEmptiedIsRemoved(t *testing.T) {
@@ -187,12 +188,58 @@ func TestPageSave_UnbookmarkedEmptiedIsRemoved(t *testing.T) {
 	e := newEnv(t)
 	key := e.pushPages(twoFolders)
 	id := e.pageID("https://a.example/")
-	e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"x"}})
+	e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {"x"}}))
 	r, _ := e.apiReq("PUT", "/api/ext/tree", key, `{"base":1,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}`)
 	want(t, r, 200)
-	r = e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {""}})
+	r = e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {""}}))
 	if r.code != 303 || r.loc != "/pages?deleted=1" {
 		t.Fatalf("%d %s", r.code, r.loc)
 	}
 	want(t, e.web("GET", r.loc, "friend@example.com", nil), 200, "was removed")
+}
+
+// withEdits adds a page's current edit count to a page-form post, as a form
+// opened just now would carry.
+func (e *env) withEdits(id string, v url.Values) url.Values {
+	var edits int64
+	e.db.QueryRow(`SELECT edits FROM pages WHERE id = ?`, id).Scan(&edits)
+	v.Set("edits", strconv.FormatInt(edits, 10))
+	return v
+}
+
+func TestPageSave_Conflict(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.pushPages(twoFolders)
+	id := e.pageID("https://pkg.go.dev/")
+	// Two tabs opened at count 0.
+	r := e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"from tab one"}, "tags": {"one"}, "edits": {"0"}})
+	if r.code != 303 {
+		t.Fatalf("first save: %d %s", r.code, r.body)
+	}
+	r = e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"from tab two"}, "tags": {"two"}, "edits": {"0"}})
+	want(t, r, 409, "changed elsewhere since you opened it", "<h2>Current version</h2>", "from tab one", "Tags: one",
+		`<textarea id="notes" name="notes" rows="8" cols="70">from tab two</textarea>`, `name="tags" value="two"`,
+		`<input type="hidden" name="edits" value="1">`)
+	page := e.web("GET", "/pages/"+id, "friend@example.com", nil)
+	want(t, page, 200, "from tab one")
+	// Saving again from the refused form (now carrying count 1) succeeds.
+	r = e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"merged"}, "tags": {"one, two"}, "edits": {"1"}})
+	if r.code != 303 {
+		t.Fatalf("merged save: %d %s", r.code, r.body)
+	}
+	want(t, e.web("GET", "/pages/"+id, "friend@example.com", nil), 200, "merged", `<input type="hidden" name="edits" value="2">`)
+}
+
+func TestPageSave_MissingEditsIsConflict(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.pushPages(twoFolders)
+	id := e.pageID("https://pkg.go.dev/")
+	for _, v := range []url.Values{{"notes": {"old tab"}}, {"notes": {"bad"}, "edits": {"x"}}} {
+		want(t, e.web("POST", "/pages/"+id, "friend@example.com", v), 409, "changed elsewhere")
+	}
+	if strings.Contains(e.web("GET", "/pages/"+id, "friend@example.com", nil).body, "old tab") {
+		t.Error("a form without a count overwrote the note")
+	}
 }

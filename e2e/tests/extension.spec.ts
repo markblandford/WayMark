@@ -277,6 +277,64 @@ test('the popup fills in its capture section as soon as it opens', async ({ extC
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(popup.locator('#capture-result')).toHaveText('Pages like this can’t be captured.');
   await expect(popup.locator('#capture-btn')).toBeDisabled();
+  // No note on such a page: the fields keep their space but aren't shown.
+  await expect(popup.locator('#notes-status')).toHaveText('Pages like this have no note.');
+  await expect(popup.locator('#notes')).toBeHidden();
+  await expect(popup.locator('#tags')).toBeHidden();
   await popup.close();
+});
+
+test('popup edits a note, and conflicts are refused', async ({ extContext, extensionId, sw, page }) => {
+  const url = `https://notes.example/page-${stamp}`;
+  const title = `Notes page ${stamp}`;
+  const site = await extContext.newPage();
+  await site.route(url, (route) => route.fulfill({ contentType: 'text/html', body: `<title>${title}</title><p>Hello</p>` }));
+  await site.goto(url);
+  const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u }))[0]!.id!, url);
+  // Bookmarked just now in the browser: the popup sends it to WayMark itself.
+  await sw.evaluate(async ([u, t]) => { await chrome.bookmarks.create({ parentId: '1', title: t, url: u }); }, [url, title] as const);
+
+  const openPopup = async () => {
+    const p = await extContext.newPage();
+    await p.goto(`chrome-extension://${extensionId}/popup.html?tab=${tabId}`);
+    await expect(p.locator('#notes')).toBeEnabled({ timeout: 15_000 });
+    return p;
+  };
+
+  // Save a note and a tag from the popup; WayMark's page view shows them.
+  let popup = await openPopup();
+  await popup.locator('#notes').fill('read chapter 3');
+  await popup.locator('#tags').fill('books');
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(popup.locator('#notes-status')).toHaveText('Saved.');
+  await page.goto(`${BASE}/pages?q=${stamp}`);
+  await page.getByRole('link', { name: title }).click();
+  await expect(page.locator('.notes')).toHaveText('read chapter 3');
+  await expect(page.getByLabel('Tags')).toHaveValue('books');
+
+  // Edit on the web, then save from the popup, which started before it: refused.
+  await page.locator('#notes').fill('from the web');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await popup.locator('#notes').fill('from the popup');
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(popup.locator('#notes-status')).toContainText('Changed elsewhere');
+  await expect(popup.locator('#notes-current-note')).toHaveText('from the web');
+  await expect(popup.locator('#notes')).toHaveValue('from the popup');
+  // Merge and save again: accepted.
+  await popup.locator('#notes').fill('from the web, and the popup');
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(popup.locator('#notes-status')).toHaveText('Saved.');
+
+  // A draft survives closing the popup; Discard goes back to WayMark's note.
+  await popup.locator('#notes').fill('half a thought');
+  await popup.waitForTimeout(600);
+  await popup.close();
+  popup = await openPopup();
+  await expect(popup.locator('#notes')).toHaveValue('half a thought');
+  await expect(popup.locator('#notes-status')).toHaveText('Unsaved draft.');
+  await popup.getByRole('button', { name: 'Discard' }).click();
+  await expect(popup.locator('#notes')).toHaveValue('from the web, and the popup');
+  await popup.close();
+  await site.close();
 });
 

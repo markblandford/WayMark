@@ -33,6 +33,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
   let handler: ((m: Message) => Promise<unknown>) | undefined;
   const rec = {
     alarms: [] as { name: string; delay: number }[],
+    alarmClears: [] as string[],
     badges: [] as ({ text: string; colour: string } | undefined)[],
     fetches: 0,
     treeReads: 0,
@@ -67,6 +68,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     },
     alarms: {
       create: (name, delay) => { rec.alarms.push({ name, delay }); },
+      clear: (name) => { rec.alarmClears.push(name); },
       onAlarm: (cb) => { listeners.alarm.push(cb); },
     },
     setBadge: async (badge) => { rec.badges.push(badge); },

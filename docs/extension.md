@@ -2,7 +2,7 @@
 
 The WayMark extension keeps a browser's bookmarks **in sync** with your WayMark server, and through it with your other browsers. It works with the browser's own bookmarks: you keep using the bookmarks bar, menu and manager as usual.
 
-- **Your changes go up.** About 30 seconds after you stop editing bookmarks, the whole bookmark tree is sent to WayMark and kept as a version in History (see [history.md](history.md)).
+- **Your changes go up.** About 3 seconds after you stop editing bookmarks, the whole bookmark tree is sent to WayMark and kept as a version in History (see [history.md](history.md)).
 - **Other changes come down.** When you come back to the browser, WayMark checks for a newer version, from another browser or a restore in History, and applies it.
 - **Nothing unique is thrown away.** If both sides changed, WayMark asks which to keep. Before it ever replaces this browser's bookmarks, it saves them as a snapshot in History.
 
@@ -45,7 +45,7 @@ What happens depends on what WayMark already has:
 
 | When | What happens |
 |---|---|
-| About **30 seconds after you stop changing bookmarks** | Checks for a newer version, then sends your changes |
+| About **3 seconds after you stop changing bookmarks** (up to 30 seconds if the browser has put the extension to sleep) | Checks for a newer version, then sends your changes |
 | A browser window **gains focus**, at most once every 5 minutes | Checks for a newer version and applies it. It never sends your changes; that waits for an edit or Sync now |
 | **Sync now** in the popup or options | Checks, applies and sends, as needed |
 
@@ -94,6 +94,17 @@ Any other top-level folder, such as Chrome's company-managed bookmarks, isn't sy
 ### The WayMark Inbox folder
 
 Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).
+
+## Note and tags in the popup
+
+On a page you've bookmarked, the popup shows its **note** and **tags** from WayMark, under the capture section. Edit them and select **Save**. The rules are the same as on the page in WayMark (see [pages.md](pages.md)): a plain-text note, and tags separated by commas. As you type a tag, your existing tags are suggested below the field; select one to use it.
+
+- **Pages that aren't bookmarked** show "Save the page to add a note and tags": select **Save page** first, and the fields appear.
+- **A page bookmarked moments ago** may not have reached WayMark yet (bookmarks are sent about 3 seconds after your last change). The popup then sends it itself, showing "Sending this bookmark to WayMark…", and the fields appear a moment later.
+- **On pages without a note to edit** (browser pages, pages you haven't saved), the section only shows a short message.
+- **Unsaved text is kept as a draft.** The popup closes as soon as you click elsewhere, so whatever you type is kept in this browser. When you open the popup on that page again, it's back, marked **Unsaved draft**: select **Save**, or **Discard** to go back to WayMark's version. Drafts stay in this browser only, and are removed after 30 days.
+- **Changed elsewhere.** If the page's note or tags were saved somewhere else since you started, for example on the page in WayMark, your save is refused. The popup then shows the current version above your text: merge them and select **Save** again (see [pages.md](pages.md#editing-in-two-places)).
+- Saving a note doesn't capture the page, and **Update page** doesn't change the note.
 
 ## Capturing pages
 

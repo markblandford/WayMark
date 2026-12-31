@@ -42,7 +42,7 @@ func TestRestore_BringsBackAnnotatedPage(t *testing.T) {
 	ps := pages.NewStore(f.db)
 	f.mustPush(nil, Roots{Toolbar: []Node{bmk("Go", "https://go.dev/")}})
 	l, _ := ps.List(ctx, f.userID, pages.Filter{})
-	ps.Save(ctx, f.userID, l[0].ID, "my note", []string{"lang"})
+	ps.Save(ctx, f.userID, l[0].ID, l[0].Edits, "my note", []string{"lang"})
 
 	f.mustPush(ptr(1), Roots{}) // bookmark removed
 	if got := f.pageKeys(); got["https://go.dev/"] {
@@ -97,7 +97,7 @@ func TestBackfill_AddsLabelsToExistingPages(t *testing.T) {
 	ps := pages.NewStore(f.db)
 	f.mustPush(nil, Roots{Toolbar: []Node{fold("Work", fold("Go", bmk("Go", "https://go.dev/")))}})
 	l, _ := ps.List(ctx, f.userID, pages.Filter{})
-	ps.Save(ctx, f.userID, l[0].ID, "note", []string{"tag"})
+	ps.Save(ctx, f.userID, l[0].ID, l[0].Edits, "note", []string{"tag"})
 	// Simulate pages built before labels: no label keys, format 1.
 	if _, err := f.db.Exec(`UPDATE page_locations SET label_key = ''; UPDATE page_sync SET format = 1`); err != nil {
 		t.Fatal(err)

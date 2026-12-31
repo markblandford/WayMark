@@ -6,7 +6,7 @@ export const TIMEOUT_MS = 15_000;
 
 export type Result<T> =
   | { kind: 'ok'; value: T }
-  | { kind: 'stale'; current: number } // 409: the base is not the current version
+  | { kind: 'stale'; current: number; body?: Record<string, unknown> } // 409: the base is not the current version
   | { kind: 'unauthorized' } // 401: missing, unknown or revoked key
   | { kind: 'rejected'; status: number; message: string } // 400, 413, 415: the server refused the request
   | { kind: 'unreachable'; message: string }; // network failure, timeout or 5xx
@@ -32,6 +32,14 @@ export type CaptureUpload = {
   thumb: Blob;
 };
 
+/** A page's note and tags, as GET /api/ext/pages returns them. */
+export type PageNotes = { id: number; url: string; title: string; notes: string; tags: string[]; edits: number; bookmarked: boolean };
+
+/** The outcome of saving a page's note and tags. */
+export type SaveNotes =
+  | { kind: 'saved'; edits: number }
+  | { kind: 'changed'; notes: string; tags: string[]; edits: number }; // changed elsewhere since
+
 export type Pulled = { notModified: true } | { notModified: false; version: number; roots: Roots };
 
 export type Client = {
@@ -51,6 +59,12 @@ export type Client = {
   /** Whether a bookmarked address needs an automatic capture, and if not,
    *  why ("no-page": the server has no page for it yet, e.g. not synced). */
   captureNeeded(url: string): Promise<Result<{ needed: boolean; reason?: string }>>;
+  /** The key owner's page for an address (404: "rejected"). */
+  page(url: string): Promise<Result<PageNotes>>;
+  /** Saves a page's note and tags (tags as typed, comma-separated) from the
+   *  edit count they started from. */
+  savePage(id: number, notes: string, tags: string, edits: number): Promise<Result<SaveNotes>>;
+  tags(): Promise<Result<string[]>>;
 };
 
 export function makeClient(o: ClientOptions): Client {
@@ -101,7 +115,7 @@ export function makeClient(o: ClientOptions): Client {
       case 401:
         return { kind: 'unauthorized' };
       case 409:
-        return { kind: 'stale', current: Number(json.current) };
+        return { kind: 'stale', current: Number(json.current), body: json };
       case 400:
       case 404:
       case 413:
@@ -146,6 +160,23 @@ export function makeClient(o: ClientOptions): Client {
       const r = await call('POST', '/api/ext/captures', form);
       if (r.kind === 'stale') return { kind: 'rejected', status: 409, message: 'This page doesn’t need an automatic capture.' };
       return r.kind === 'ok' ? { kind: 'ok', value: { pageId: Number(r.value.pageId), kind: String(r.value.kind) } } : r;
+    },
+    async page(url) {
+      const r = await call('GET', `/api/ext/pages?${new URLSearchParams({ url })}`);
+      return r.kind === 'ok' ? { kind: 'ok', value: r.value as PageNotes } : r;
+    },
+    async savePage(id, notes, tags, edits) {
+      const r = await call('PUT', `/api/ext/pages/${id}`, { notes, tags, edits });
+      if (r.kind === 'ok') return { kind: 'ok', value: { kind: 'saved', edits: Number(r.value.edits) } };
+      if (r.kind === 'stale') {
+        const b = r.body ?? {};
+        return { kind: 'ok', value: { kind: 'changed', notes: String(b.notes ?? ''), tags: (b.tags as string[] | undefined) ?? [], edits: Number(b.edits) } };
+      }
+      return r;
+    },
+    async tags() {
+      const r = await call('GET', '/api/ext/tags');
+      return r.kind === 'ok' ? { kind: 'ok', value: (r.value.tags ?? []) as string[] } : r;
     },
     async captureNeeded(url) {
       const r = await call('GET', `/api/ext/captures/needed?${new URLSearchParams({ url })}`);

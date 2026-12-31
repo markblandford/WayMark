@@ -165,7 +165,7 @@ func TestIgnoreSite_ClearsFetched(t *testing.T) {
 	f.sync(f.userID, bm("https://secure.mybank.com/login", "My bank", "Toolbar", "Money"), bm("https://other.example/", "Other"))
 	p, _ := f.byKey("https://secure.mybank.com/login")
 	o, _ := f.byKey("https://other.example/")
-	f.store.Save(ctx, f.userID, p.ID, "account notes", []string{"finance"})
+	f.saveCurrent(ctx, f.userID, p.ID, "account notes", []string{"finance"})
 	now := time.Now()
 	f.store.RecordFetch(ctx, p.ID, Outcome{Status: "ok", Title: "Sign in", Description: "Secure login"}, now)
 	f.store.RecordFetch(ctx, o.ID, Outcome{Status: "ok", Title: "Other site"}, now)

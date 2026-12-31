@@ -6,7 +6,7 @@ The browser extension can keep a **capture** of a page: a small picture of what 
 
 Open the WayMark popup (the toolbar button) on any web page:
 - **Save page** appears on a page you haven't bookmarked. It saves the address to the **WayMark Inbox** (see [inbox.md](inbox.md)) and captures it. The bookmark appears in this browser's WayMark Inbox folder a moment later, after a sync.
-- **Update page** appears on a bookmarked page. It captures the page again, replacing its previous capture. If you bookmarked the page only moments ago, before the bookmark was sent to WayMark (that happens about 30 seconds after your last change), **Update page** syncs first, then captures.
+- **Update page** appears on a bookmarked page. It captures the page again, replacing its previous capture. If you bookmarked the page only moments ago, before the bookmark was sent to WayMark (that happens about 3 seconds after your last change), **Update page** syncs first, then captures.
 
 Afterwards, **Open in WayMark** goes to the page. Capturing from the popup needs no permission prompt, because clicking the toolbar button gives the extension access to that one tab, at that moment. It works on any `http` or `https` page, including [ignored sites](ignored-sites.md): you asked for it. It isn't offered on browser pages (settings, new tab), local files or PDFs.
 
@@ -23,7 +23,7 @@ In the extension's **Options**, under **Capture**, turn on **Capture bookmarked 
   - pages on [ignored sites](ignored-sites.md);
   - pages that aren't bookmarked;
   - browser pages and files.
-- **New bookmarks are captured on a later visit.** A page you open within about 30 seconds of bookmarking it isn't known to WayMark yet; it's captured the next time you open it.
+- **New bookmarks are captured on a later visit.** A page you open within a few seconds of bookmarking it isn't known to WayMark yet; it's captured the next time you open it.
 - **Only bookmarked addresses are sent to WayMark.** The extension checks this browser's bookmarks first, and only then asks the server whether the page needs a capture. Other sites you visit are never sent.
 - **Turning it off** gives the access back. Some browsers also remove access to your WayMark server when they do that. If so, the options page shows **Allow access to your WayMark server again**; select it to keep syncing.
 

@@ -27,7 +27,7 @@ test('me returns the email', async () => {
 test('push maps every response kind', async () => {
   const cases: [number, unknown, unknown][] = [
     [200, { version: 5, changed: true }, { kind: 'ok', value: { version: 5, changed: true } }],
-    [409, { error: 'stale', current: 6 }, { kind: 'stale', current: 6 }],
+    [409, { error: 'stale', current: 6 }, { kind: 'stale', current: 6, body: { error: 'stale', current: 6 } }],
     [401, { error: 'unauthorized' }, { kind: 'unauthorized' }],
     [400, { error: 'toolbar[0]: bookmark has no url' }, { kind: 'rejected', status: 400, message: 'toolbar[0]: bookmark has no url' }],
     [413, { error: 'tree is larger than 10 MiB' }, { kind: 'rejected', status: 413, message: 'tree is larger than 10 MiB' }],
@@ -94,4 +94,24 @@ test('search aborts on signal and on its own timeout', async () => {
   const t = await client(hanging).search('go', 6, undefined, 50);
   assert.equal(t.kind, 'unreachable');
   assert.ok(Date.now() - start < 1000);
+});
+
+test('page, savePage and tags', async () => {
+  const calls: Call[] = [];
+  const page = { id: 4, url: 'https://go.dev/doc', title: 'Go docs', notes: 'n', tags: ['Go'], edits: 2, bookmarked: true };
+  assert.deepEqual(await client(answering(200, page, calls)).page('https://go.dev/doc'), { kind: 'ok', value: page });
+  assert.equal(calls[0]?.url, 'https://wm.example/api/ext/pages?url=https%3A%2F%2Fgo.dev%2Fdoc');
+  assert.equal((await client(answering(404, { error: 'no page for this address' })).page('https://x/')).kind, 'rejected');
+
+  const put: Call[] = [];
+  assert.deepEqual(await client(answering(200, { edits: 3, deleted: false }, put)).savePage(4, 'note', 'a, b', 2), { kind: 'ok', value: { kind: 'saved', edits: 3 } });
+  assert.equal(put[0]?.init.method, 'PUT');
+  assert.equal(put[0]?.url, 'https://wm.example/api/ext/pages/4');
+  assert.deepEqual(JSON.parse(String(put[0]?.init.body)), { notes: 'note', tags: 'a, b', edits: 2 });
+  assert.deepEqual(await client(answering(409, { error: 'changed', notes: 'B', tags: ['web'], edits: 5 })).savePage(4, 'A', '', 2),
+    { kind: 'ok', value: { kind: 'changed', notes: 'B', tags: ['web'], edits: 5 } });
+  assert.deepEqual(await client(answering(400, { error: 'a note can be at most 100000 characters' })).savePage(4, 'x', '', 2),
+    { kind: 'rejected', status: 400, message: 'a note can be at most 100000 characters' });
+
+  assert.deepEqual(await client(answering(200, { tags: ['Go', 'Reading'] })).tags(), { kind: 'ok', value: ['Go', 'Reading'] });
 });

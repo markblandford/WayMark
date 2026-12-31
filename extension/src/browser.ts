@@ -48,6 +48,7 @@ export interface Browser {
   };
   alarms: {
     create(name: string, delayInMinutes: number): void;
+    clear(name: string): void;
     onAlarm(cb: (name: string) => void): void;
   };
   setBadge(badge: { text: string; colour: string } | undefined): Promise<void>;
@@ -123,6 +124,7 @@ export function chromeBrowser(): Browser {
     alarms: {
       // Creating an alarm with an existing name replaces it: that is the debounce.
       create: (name, delayInMinutes) => void chrome.alarms.create(name, { delayInMinutes }),
+      clear: (name) => void chrome.alarms.clear(name),
       onAlarm: (cb) => chrome.alarms.onAlarm.addListener((a) => cb(a.name)),
     },
     async setBadge(badge) {

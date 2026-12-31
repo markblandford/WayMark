@@ -58,7 +58,7 @@ func TestPagesList_SearchEscapesSnippet(t *testing.T) {
 	e := newEnv(t)
 	e.pushPages(searchTree)
 	id := e.pageID("https://ops.example/")
-	e.web("POST", "/pages/"+id, "friend@example.com", url.Values{"notes": {"<script>alert(1)</script> the migration failed"}})
+	e.web("POST", "/pages/"+id, "friend@example.com", e.withEdits(id, url.Values{"notes": {"<script>alert(1)</script> the migration failed"}}))
 	r := e.web("GET", "/pages?q=migration", "friend@example.com", nil)
 	want(t, r, 200, `<small class="snippet">Note: &lt;script&gt;alert(1)&lt;/script&gt; the <mark>migration</mark> failed</small>`)
 	if strings.Contains(r.body, "<script>alert") {

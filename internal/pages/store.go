@@ -46,6 +46,7 @@ type Page struct {
 	Ignored      bool // its site is on the owner's ignore list
 
 	Capture *CaptureInfo // what the extension captured, if anything
+	Edits   int64        // how often its note or tags were saved (see Save)
 }
 
 // CaptureInfo describes a page's capture (its images are served separately).
@@ -77,7 +78,7 @@ const pageCols = `p.id, p.url_key, p.title, p.host, p.domain, p.bookmarked, p.no
 	COALESCE(NULLIF(c.title, ''), f.title, ''), COALESCE(NULLIF(c.excerpt, ''), f.description, ''),
 	COALESCE(f.status, ''), COALESCE(f.error, ''),
 	COALESCE(f.fetched_at, ''), EXISTS (SELECT 1 FROM favicons i WHERE i.user_id = p.user_id AND i.host = p.host),
-	` + ignoredSQL + `, COALESCE(c.kind, ''), COALESCE(c.captured_at, '')`
+	` + ignoredSQL + `, COALESCE(c.kind, ''), COALESCE(c.captured_at, ''), p.edits`
 
 // pageJoins are the tables pageCols reads besides pages p (never the
 // capture BLOBs, which have their own routes).
@@ -214,7 +215,7 @@ func scanPage(sc interface{ Scan(...any) error }, extra ...any) (Page, error) {
 	var p Page
 	var updated, fetched, captureKind, capturedAt string
 	dest := append([]any{&p.ID, &p.Key, &p.Title, &p.Host, &p.Domain, &p.Bookmarked, &p.Notes, &updated,
-		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored, &captureKind, &capturedAt}, extra...)
+		&p.FetchedTitle, &p.Description, &p.FetchStatus, &p.FetchError, &fetched, &p.HasIcon, &p.Ignored, &captureKind, &capturedAt, &p.Edits}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return Page{}, err
 	}
@@ -334,49 +335,95 @@ func ParseTags(s string) ([]string, error) {
 	return out, nil
 }
 
-// Save replaces a page's notes and tags. If the page is not bookmarked and
-// ends up without a note, it is deleted (deleted == true): such pages are
-// only kept for their notes.
-func (s *Store) Save(ctx context.Context, userID, id int64, notes string, tags []string) (deleted bool, err error) {
+// ChangedError refuses a save because the page's note or tags were saved
+// elsewhere since the edit started. It carries the current values.
+type ChangedError struct {
+	Notes string
+	Tags  []string
+	Edits int64
+}
+
+func (e *ChangedError) Error() string {
+	return "this page's note or tags were changed elsewhere since you opened it"
+}
+
+// Save replaces a page's notes and tags, if its edit count is still base
+// (else *ChangedError, nothing changed), and returns the new count. If the
+// page is not bookmarked and ends up without a note, it is deleted
+// (deleted == true): such pages are only kept for their notes.
+func (s *Store) Save(ctx context.Context, userID, id, base int64, notes string, tags []string) (deleted bool, edits int64, err error) {
 	if utf8.RuneCountInString(notes) > MaxNotes {
-		return false, &ValidationError{Msg: fmt.Sprintf("a note can be at most %d characters", MaxNotes)}
+		return false, 0, &ValidationError{Msg: fmt.Sprintf("a note can be at most %d characters", MaxNotes)}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `UPDATE pages SET notes = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
-		notes, s.now().UTC().Format(time.RFC3339), userID, id)
+	// The check and the bump are one statement, so two saves can't both pass.
+	res, err := tx.ExecContext(ctx, `UPDATE pages SET notes = ?, updated_at = ?, edits = edits + 1
+		WHERE user_id = ? AND id = ? AND edits = ?`,
+		notes, s.now().UTC().Format(time.RFC3339), userID, id, base)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return false, ErrNotFound
+		var cur ChangedError
+		err := tx.QueryRowContext(ctx, `SELECT notes, edits FROM pages WHERE user_id = ? AND id = ?`, userID, id).Scan(&cur.Notes, &cur.Edits)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, 0, ErrNotFound
+		}
+		if err != nil {
+			return false, 0, err
+		}
+		if cur.Tags, err = pageTags(ctx, tx, id); err != nil {
+			return false, 0, err
+		}
+		return false, 0, &cur
 	}
+	edits = base + 1
 	if _, err := tx.ExecContext(ctx, `DELETE FROM page_tags WHERE page_id = ?`, id); err != nil {
-		return false, err
+		return false, 0, err
 	}
 	for _, name := range tags {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tags (user_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING`, userID, name); err != nil {
-			return false, err
+			return false, 0, err
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT OR IGNORE INTO page_tags (page_id, tag_id)
 			SELECT ?, id FROM tags WHERE user_id = ? AND name = ? COLLATE NOCASE`, id, userID, name); err != nil {
-			return false, err
+			return false, 0, err
 		}
 	}
 	res, err = tx.ExecContext(ctx, `DELETE FROM pages WHERE id = ? AND bookmarked = 0 AND NOT `+hasContent, id)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		if _, err := indexPages(ctx, tx, userID, id); err != nil {
-			return false, err
+			return false, 0, err
 		}
 	}
-	return n > 0, tx.Commit()
+	return n > 0, edits, tx.Commit()
+}
+
+// pageTags returns one page's tags in name order.
+func pageTags(ctx context.Context, q querier, pageID int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT t.name FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		WHERE pt.page_id = ? ORDER BY t.name COLLATE NOCASE`, pageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }

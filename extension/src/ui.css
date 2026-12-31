@@ -22,3 +22,15 @@ button.primary { font-weight: 600; }
 label.check { font-weight: normal; display: flex; gap: .5rem; align-items: center; }
 #capture-result { min-height: 2.6em; } /* room for two lines, so the popup keeps its size */
 .capture-link { min-height: 1.4em; }
+#notes-section textarea, #notes-section input { width: 100%; box-sizing: border-box; font: inherit; margin: .25rem 0; }
+#notes-section .current { white-space: pre-wrap; border-left: 3px solid #ccc; padding-left: .5rem; max-height: 6em; overflow: auto; }
+#notes-status { min-height: 1.4em; }
+.suggestions { min-height: 1.6em; }
+button.suggestion { font-size: .85rem; padding: 0 .4rem; margin: 0 .25rem .25rem 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* Without a note to edit, the fields are invisible but keep their space,
+   so the popup never changes size after it opens (Firefox may not resize). */
+#notes-section:not([data-state="ready"]) textarea,
+#notes-section:not([data-state="ready"]) input,
+#notes-section:not([data-state="ready"]) #notes-save,
+#notes-section:not([data-state="ready"]) .suggestions { visibility: hidden; }

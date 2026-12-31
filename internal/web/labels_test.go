@@ -72,7 +72,7 @@ func TestPagesList_NoTagsSectionUntilUsed(t *testing.T) {
 	if strings.Contains(e.web("GET", "/pages", "friend@example.com", nil).body, "<h2>Tags</h2>") {
 		t.Error("tags section shown before any tag is used")
 	}
-	e.web("POST", "/pages/"+e.pageID("https://go.dev/doc"), "friend@example.com", url.Values{"tags": {"reading"}})
+	e.web("POST", "/pages/"+e.pageID("https://go.dev/doc"), "friend@example.com", e.withEdits(e.pageID("https://go.dev/doc"), url.Values{"tags": {"reading"}}))
 	want(t, e.web("GET", "/pages", "friend@example.com", nil), 200, "<h2>Tags</h2>", `href="/pages?tag=reading"`)
 }
 

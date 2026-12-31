@@ -65,7 +65,7 @@ export async function runCapture(b: Browser, syncNow: () => Promise<void>, tabId
   let out = await capturePage(deps, target, 'click');
   if (out.kind === 'failed' && out.noPage && !save) {
     // Bookmarked here, but not on the server yet (bookmark changes are sent
-    // about 30 seconds after the last edit): send them now and try once more.
+    // about 3 seconds after the last edit): send them now and try once more.
     await syncNow();
     out = await capturePage(deps, target, 'click');
   }

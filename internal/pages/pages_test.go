@@ -131,8 +131,8 @@ func TestSync_PageWithContentKept(t *testing.T) {
 	f.sync(f.userID, bm("https://a.example/", "A", "Toolbar"), bm("https://t.example/", "T", "Toolbar"))
 	a, _ := f.byKey("https://a.example/")
 	tagged, _ := f.byKey("https://t.example/")
-	f.store.Save(ctx, f.userID, a.ID, "remember this", nil)
-	f.store.Save(ctx, f.userID, tagged.ID, "", []string{"Go"})
+	f.saveCurrent(ctx, f.userID, a.ID, "remember this", nil)
+	f.saveCurrent(ctx, f.userID, tagged.ID, "", []string{"Go"})
 
 	f.sync(f.userID) // both bookmarks removed
 	gone, ok := f.byKey("https://a.example/")
@@ -214,8 +214,8 @@ func TestSetTags_CaseInsensitiveDisplayFirst(t *testing.T) {
 	f.sync(f.userID, bm("https://a.example/", "A"), bm("https://b.example/", "B"))
 	a, _ := f.byKey("https://a.example/")
 	b, _ := f.byKey("https://b.example/")
-	f.store.Save(ctx, f.userID, a.ID, "", []string{"Go"})
-	f.store.Save(ctx, f.userID, b.ID, "", []string{"go", "GO"})
+	f.saveCurrent(ctx, f.userID, a.ID, "", []string{"Go"})
+	f.saveCurrent(ctx, f.userID, b.ID, "", []string{"go", "GO"})
 	b, _ = f.byKey("https://b.example/")
 	if !reflect.DeepEqual(b.Tags, []string{"Go"}) {
 		t.Errorf("tags %q", b.Tags)
@@ -234,8 +234,8 @@ func TestSetNotes_TooLong(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://a.example/", "A"))
 	a, _ := f.byKey("https://a.example/")
-	f.store.Save(ctx, f.userID, a.ID, "kept", nil)
-	_, err := f.store.Save(ctx, f.userID, a.ID, strings.Repeat("é", MaxNotes+1), nil)
+	f.saveCurrent(ctx, f.userID, a.ID, "kept", nil)
+	_, err := f.saveCurrent(ctx, f.userID, a.ID, strings.Repeat("é", MaxNotes+1), nil)
 	var ve *ValidationError
 	if !errors.As(err, &ve) {
 		t.Fatalf("got %v", err)
@@ -251,9 +251,9 @@ func TestSave_EmptyUnbookmarkedPageDeleted(t *testing.T) {
 	f := newFx(t)
 	f.sync(f.userID, bm("https://a.example/", "A"))
 	a, _ := f.byKey("https://a.example/")
-	f.store.Save(ctx, f.userID, a.ID, "note", []string{"x"})
+	f.saveCurrent(ctx, f.userID, a.ID, "note", []string{"x"})
 	f.sync(f.userID)
-	deleted, err := f.store.Save(ctx, f.userID, a.ID, "", nil)
+	deleted, err := f.saveCurrent(ctx, f.userID, a.ID, "", nil)
 	if err != nil || !deleted {
 		t.Fatalf("deleted=%v err=%v", deleted, err)
 	}
@@ -263,7 +263,7 @@ func TestSave_EmptyUnbookmarkedPageDeleted(t *testing.T) {
 	// A bookmarked page is never deleted for being empty.
 	f.sync(f.userID, bm("https://b.example/", "B"))
 	b, _ := f.byKey("https://b.example/")
-	if deleted, _ := f.store.Save(ctx, f.userID, b.ID, "", nil); deleted {
+	if deleted, _ := f.saveCurrent(ctx, f.userID, b.ID, "", nil); deleted {
 		t.Error("bookmarked page deleted")
 	}
 }
@@ -279,7 +279,7 @@ func TestList_Filters(t *testing.T) {
 		t.Errorf("order %q", titles)
 	}
 	m, _ := f.byKey("https://m.example/")
-	f.store.Save(ctx, f.userID, m.ID, "", []string{"Fruit"})
+	f.saveCurrent(ctx, f.userID, m.ID, "", []string{"Fruit"})
 	if l := f.list(Filter{Tag: "fruit"}); len(l) != 1 || l[0].Title != "mango" || !reflect.DeepEqual(l[0].Tags, []string{"Fruit"}) {
 		t.Errorf("tag filter %+v", l)
 	}
@@ -298,7 +298,7 @@ func TestPages_OwnerScoped(t *testing.T) {
 	if _, err := f.store.Get(ctx, f.other, a.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("get: %v", err)
 	}
-	if _, err := f.store.Save(ctx, f.other, a.ID, "hijack", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := f.saveCurrent(ctx, f.other, a.ID, "hijack", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("save: %v", err)
 	}
 	if p, _ := f.byKey("https://go.dev/"); p.Notes != "" || p.Title != "Go" {
@@ -355,5 +355,69 @@ func TestSync_LabelKeys(t *testing.T) {
 	f.db.QueryRow(`SELECT format FROM page_sync WHERE user_id = ?`, f.userID).Scan(&format)
 	if format != SyncFormat {
 		t.Errorf("format %d", format)
+	}
+}
+
+// saveCurrent saves a page's note and tags from its current edit count, as a
+// form opened just now would (tests that aren't about conflicts).
+func (f *fx) saveCurrent(ctx context.Context, userID, id int64, notes string, tags []string) (bool, error) {
+	f.t.Helper()
+	var edits int64
+	f.db.QueryRow(`SELECT edits FROM pages WHERE id = ?`, id).Scan(&edits)
+	deleted, _, err := f.store.Save(ctx, userID, id, edits, notes, tags)
+	return deleted, err
+}
+
+func TestSave_EditCountConflict(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A"))
+	p, _ := f.byKey("https://a.example/")
+	if p.Edits != 0 {
+		t.Fatalf("new page has %d edits", p.Edits)
+	}
+	// Two forms opened at count 0: the first save wins, the second is refused.
+	_, edits, err := f.store.Save(ctx, f.userID, p.ID, 0, "first", []string{"one"})
+	if err != nil || edits != 1 {
+		t.Fatalf("first save: %d %v", edits, err)
+	}
+	_, _, err = f.store.Save(ctx, f.userID, p.ID, 0, "second", nil)
+	var ch *ChangedError
+	if !errors.As(err, &ch) || ch.Notes != "first" || strings.Join(ch.Tags, ",") != "one" || ch.Edits != 1 {
+		t.Fatalf("second save: %v %+v", err, ch)
+	}
+	got, _ := f.byKey("https://a.example/")
+	if got.Notes != "first" || got.Edits != 1 {
+		t.Errorf("refused save changed the page: %+v", got)
+	}
+	// Saving again from the current count (after merging) succeeds.
+	if _, edits, err := f.store.Save(ctx, f.userID, p.ID, ch.Edits, "first + second", []string{"one", "two"}); err != nil || edits != 2 {
+		t.Errorf("merged save: %d %v", edits, err)
+	}
+	// Another user's page, or no page: not found, not a conflict.
+	if _, _, err := f.store.Save(ctx, f.other, p.ID, 2, "x", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other user: %v", err)
+	}
+	if _, _, err := f.store.Save(ctx, f.userID, 9999, 0, "x", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no page: %v", err)
+	}
+}
+
+func TestSave_SyncDoesNotBump(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFx(t)
+	f.sync(f.userID, bm("https://a.example/", "A", "Toolbar", "Old"))
+	p, _ := f.byKey("https://a.example/")
+	// Sync (rename and move), fetch and capture don't count as edits.
+	f.sync(f.userID, bm("https://a.example/", "A renamed", "Toolbar", "New"))
+	f.store.RecordFetch(ctx, p.ID, Outcome{Status: "ok", Title: "T"}, time.Now())
+	f.capture("https://a.example/", "click", "C", "")
+	if got, _ := f.byKey("https://a.example/"); got.Edits != 0 {
+		t.Fatalf("edits = %d", got.Edits)
+	}
+	if _, _, err := f.store.Save(ctx, f.userID, p.ID, 0, "note", nil); err != nil {
+		t.Errorf("save after sync refused: %v", err)
 	}
 }

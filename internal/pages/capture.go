@@ -140,3 +140,10 @@ func (s *Store) CaptureImage(ctx context.Context, userID, pageID int64, size str
 
 // clean collapses a title's or excerpt's whitespace into single spaces.
 func clean(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// PageIDForURL returns the id of the user's page for an address (normalised
+// as for pages), or ErrNotFound.
+func (s *Store) PageIDForURL(ctx context.Context, userID int64, rawURL string) (int64, error) {
+	id, _, err := pageForURL(ctx, s.db, userID, rawURL)
+	return id, err
+}

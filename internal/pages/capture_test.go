@@ -94,7 +94,7 @@ func TestSync_CapturesDoNotKeepPage(t *testing.T) {
 	f.capture("https://auto.example/", "auto", "Auto", "")
 	f.capture("https://noted.example/", "click", "Noted", "")
 	n, _ := f.byKey("https://noted.example/")
-	f.store.Save(ctx, f.userID, n.ID, "a note", nil)
+	f.saveCurrent(ctx, f.userID, n.ID, "a note", nil)
 	f.sync(f.userID)
 	for _, k := range []string{"https://click.example/", "https://auto.example/"} {
 		if _, ok := f.byKey(k); ok {

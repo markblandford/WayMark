@@ -158,6 +158,8 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 
 type pageData struct {
 	Page        pages.Page
+	Edits       int64               // the edit count the form starts from
+	Conflict    *pages.ChangedError // the current note and tags, after a refused save
 	IgnoreLinks []navLink
 	Fetching    bool   // fetching is on (shows "Fetch again")
 	Fetched     string // outcome of "Fetch again", if just done
@@ -192,7 +194,7 @@ func (s *server) pageView(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, http.StatusOK, "page.html", p.DisplayTitle(), pageData{
 		Page: p, Notes: p.Notes, Tags: strings.Join(p.Tags, ", "), Saved: r.URL.Query().Get("saved") == "1",
-		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"), IgnoreLinks: ignoreLinks(p),
+		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"), IgnoreLinks: ignoreLinks(p), Edits: p.Edits,
 	})
 }
 
@@ -206,22 +208,39 @@ func (s *server) pageSave(w http.ResponseWriter, r *http.Request) {
 	// Browsers send textarea line breaks as CRLF; store plain LF.
 	notes = strings.ReplaceAll(notes, "\r\n", "\n")
 
+	// A form without a valid edit count (for example one opened before the
+	// count existed) is treated as a conflict: it can't prove it isn't
+	// overwriting a newer edit.
+	base, cerr := strconv.ParseInt(r.FormValue("edits"), 10, 64)
+	if cerr != nil {
+		base = -1
+	}
 	tags, err := pages.ParseTags(tagsIn)
 	var deleted bool
 	if err == nil {
-		deleted, err = s.Pages.Save(r.Context(), userID, id, notes, tags)
+		deleted, _, err = s.Pages.Save(r.Context(), userID, id, base, notes, tags)
 	}
 	var invalid *pages.ValidationError
-	switch {
-	case errors.Is(err, pages.ErrNotFound):
-		s.pageError(w, r, http.StatusNotFound, "No such page.")
-	case errors.As(err, &invalid):
+	var changed *pages.ChangedError
+	rerender := func(status int, d pageData) {
 		p, gerr := s.Pages.Get(r.Context(), userID, id)
 		if gerr != nil {
 			s.serverError(w, r, gerr)
 			return
 		}
-		s.render(w, r, http.StatusBadRequest, "page.html", p.DisplayTitle(), pageData{Page: p, Notes: notes, Tags: tagsIn, Error: invalid.Msg, Fetching: s.Worker != nil, IgnoreLinks: ignoreLinks(p)})
+		d.Page, d.Notes, d.Tags, d.Fetching, d.IgnoreLinks = p, notes, tagsIn, s.Worker != nil, ignoreLinks(p)
+		s.render(w, r, status, "page.html", p.DisplayTitle(), d)
+	}
+	switch {
+	case errors.Is(err, pages.ErrNotFound):
+		s.pageError(w, r, http.StatusNotFound, "No such page.")
+	case errors.As(err, &invalid):
+		rerender(http.StatusBadRequest, pageData{Error: invalid.Msg, Edits: base})
+	case errors.As(err, &changed):
+		// The user's text stays in the form; saving again (after merging)
+		// starts from the current count.
+		rerender(http.StatusConflict, pageData{Conflict: changed, Edits: changed.Edits,
+			Error: "This page's note or tags were changed elsewhere since you opened it. The current version is shown below; your text is still in the form. Merge them and save again."})
 	case err != nil:
 		s.serverError(w, r, err)
 	case deleted:

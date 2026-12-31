@@ -62,7 +62,7 @@ func TestList_CombinedFilters(t *testing.T) {
 		t.Errorf("Work + go.dev: %q", got)
 	}
 	doc, _ := f.byKey("https://go.dev/doc")
-	f.store.Save(ctx, f.userID, doc.ID, "", []string{"Reading"})
+	f.saveCurrent(ctx, f.userID, doc.ID, "", []string{"Reading"})
 	if got := titles(f.list(Filter{Label: []string{"Work"}, Domain: "go.dev", Tag: "reading"})); !reflect.DeepEqual(got, []string{"GoDoc"}) {
 		t.Errorf("+ tag: %q", got)
 	}

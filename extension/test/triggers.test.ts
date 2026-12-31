@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterSettingsSaved, DEBOUNCE_ALARM, FOCUS_INTERVAL_MS, shouldCheckOnFocus, singleFlight, wire } from '../src/triggers.ts';
+import { afterSettingsSaved, DEBOUNCE_ALARM, FOCUS_INTERVAL_MS, QUICK_PUSH_MS, shouldCheckOnFocus, singleFlight, wire, type Schedule } from '../src/triggers.ts';
 import type { Trigger } from '../src/sync.ts';
 import { fakeBrowser, fakeTreeApi } from './fake-browser.ts';
 
@@ -23,6 +23,33 @@ test('bookmark change schedules backup-soon in 0.5 minutes', () => {
   f.fire.change();
   assert.deepEqual(f.rec.alarms, [{ name: DEBOUNCE_ALARM, delay: 0.5 }]);
   assert.equal(f.rec.treeReads, 0, 'the change handler itself does no work');
+});
+
+/** A clock the test advances by hand. */
+function manualSchedule() {
+  const jobs: { fn: () => void; ms: number; live: boolean }[] = [];
+  const schedule: Schedule = (fn, ms) => {
+    const j = { fn, ms, live: true };
+    jobs.push(j);
+    return () => { j.live = false; };
+  };
+  return { schedule, live: () => jobs.filter((j) => j.live), run: () => jobs.filter((j) => j.live).forEach((j) => { j.live = false; j.fn(); }) };
+}
+
+test('a change is sent about 3 seconds later; the alarm is only a backup', async () => {
+  const f = fakeBrowser({ fetch: fakeTreeApi().fetch });
+  f.store.set('settings', SETTINGS);
+  const clock = manualSchedule();
+  wire(f.b, Date.now, clock.schedule);
+  for (let i = 0; i < 5; i++) f.fire.change(); // a burst of edits
+  assert.equal(clock.live().length, 1, 'one timer for the burst');
+  assert.equal(clock.live()[0]!.ms, QUICK_PUSH_MS);
+  assert.equal(f.rec.treeReads, 0, 'nothing sent yet');
+  clock.run();
+  await settled();
+  await idle(f);
+  assert.ok(f.rec.treeReads > 0, 'sent after the pause');
+  assert.deepEqual(f.rec.alarmClears, [DEBOUNCE_ALARM], 'backup alarm cleared');
 });
 
 test('repeated changes reuse the same alarm', () => {

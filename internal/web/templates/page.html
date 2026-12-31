@@ -45,7 +45,15 @@
 {{if .Data.Saved}}<p class="notice" role="status">Saved.</p>{{end}}
 {{with .Data.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 
+{{with .Data.Conflict}}
+<section class="conflict">
+  <h2>Current version</h2>
+  {{if .Notes}}<div class="notes">{{linkify .Notes}}</div>{{else}}<p class="hint">No note.</p>{{end}}
+  <p>Tags: {{if .Tags}}{{range $i, $t := .Tags}}{{if $i}}, {{end}}{{$t}}{{end}}{{else}}none{{end}}</p>
+</section>
+{{end}}
 <form method="post" action="/pages/{{.Data.Page.ID}}">
+  <input type="hidden" name="edits" value="{{.Data.Edits}}">
   <p><label for="notes">Notes</label><br>
   <textarea id="notes" name="notes" rows="8" cols="70">{{.Data.Notes}}</textarea></p>
   <p class="hint">Plain text: shown exactly as typed; web addresses become links.</p>

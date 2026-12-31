@@ -240,3 +240,43 @@ curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/captures/needed?url=https:/
 # {"needed":false,"reason":"captured"}
 ```
 
+## A page's note and tags: `GET` and `PUT /api/ext/pages`
+
+`GET /api/ext/pages?url=` returns the key owner's page for an address (normalised as for pages), or 404:
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/pages?url=https://go.dev/blog"
+# {"id":2,"url":"https://go.dev/blog","title":"Go blog","notes":"","tags":[],"edits":0,"bookmarked":true}
+```
+
+`edits` counts how often the note or tags have been saved. `PUT /api/ext/pages/{id}` saves both, given the `edits` value they started from. Tags are sent as typed, comma-separated, and the same rules as in the web view apply. The request is JSON, at most 512 KiB.
+
+```sh
+curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"notes":"Read the generics posts.","tags":"go, reading","edits":0}' $WM/api/ext/pages/2
+# {"deleted":false,"edits":1}
+```
+
+If the page was saved elsewhere since (its `edits` moved on), nothing changes, and the answer is 409 with the current values. Merge, then send again with the new `edits`:
+
+```sh
+curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"notes":"An older edit","tags":"","edits":0}' $WM/api/ext/pages/2
+# {"edits":1,"error":"changed","notes":"Read the generics posts.","tags":["go","reading"]}
+```
+
+| Response | Meaning |
+|---|---|
+| `200 {"edits":N,"deleted":false}` | Saved; `edits` is the new count |
+| `400 {"error":"..."}` | A note over 100,000 characters, a tag over 100, or missing `notes` or `edits` |
+| `404` | No such page for this key's owner |
+| `409 {"error":"changed","notes","tags","edits"}` | Changed elsewhere since; nothing saved |
+| `413`, `401` | Over 512 KiB, or the key isn't accepted |
+
+`GET /api/ext/tags` lists the owner's tags, for suggestions:
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" $WM/api/ext/tags
+# {"tags":["go","reading"]}
+```
+
