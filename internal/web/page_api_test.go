@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -17,11 +19,37 @@ func TestAPIPageGet(t *testing.T) {
 	var p apiPage
 	json.Unmarshal([]byte(r.body), &p)
 	if itoa(p.ID) != e.pageID("https://go.dev/doc") || p.URL != "https://go.dev/doc" || p.Title != "Go docs" || p.Notes != "" ||
-		p.Tags == nil || len(p.Tags) != 0 || p.Edits != 0 || !p.Bookmarked {
+		p.Tags == nil || len(p.Tags) != 0 || p.Edits != 0 || !p.Bookmarked || p.Capture != nil {
 		t.Errorf("%+v (%s)", p, r.body)
 	}
 	r, _ = e.apiReq("GET", "/api/ext/pages?url=https://unknown.example/", key, "")
 	want(t, r, 404)
+	e.postCapture(key, okCapture("https://go.dev/doc", "click"))
+	r, _ = e.apiReq("GET", "/api/ext/pages?url=https://go.dev/doc", key, "")
+	want(t, r, 200, `"capture":{"kind":"click","at":"`)
+}
+
+func TestAPIPageThumb(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	key := e.pushPages(notesTree)
+	id := e.pageID("https://go.dev/doc")
+	r, _ := e.apiReq("GET", "/api/ext/pages/"+id+"/thumb", key, "")
+	want(t, r, 404) // no capture yet
+	e.postCapture(key, okCapture("https://go.dev/doc", "click"))
+	req := httptest.NewRequest("GET", "/api/ext/pages/"+id+"/thumb", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, req)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		!bytes.Equal(w.Body.Bytes(), webpThm) {
+		t.Errorf("%d %v", w.Code, w.Header())
+	}
+	other, _ := e.newKey(e.admin, "admin")
+	r, _ = e.apiReq("GET", "/api/ext/pages/"+id+"/thumb", other, "")
+	want(t, r, 404)
+	r, _ = e.apiReq("GET", "/api/ext/pages/"+id+"/thumb", "", "")
+	want(t, r, 401)
 }
 
 func TestAPIPagePut(t *testing.T) {

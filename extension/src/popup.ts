@@ -1,212 +1,177 @@
-import type { State } from './sync.ts';
-import { chromeBrowser } from './browser.ts';
-import { $, renderStatus } from './ui.ts';
-import { CHECKING, isWebPage, popupCapture, type CaptureReply } from './capture-actions.ts';
+// The popup (docs/extension.md): this page first (capture), then its note and
+// tags read-only with links to edit them in WayMark, then a one-line sync
+// status. Decisions live in popup-view.ts, capture-actions.ts and notes.ts;
+// this file only renders and wires events.
 import { makeClient } from './api.ts';
-import { applySuggestion, discardDraft, keepDraft, loadNotes, pageFields, saveNotes, suggestTags, type Fields, type NotesDeps } from './notes.ts';
+import { chromeBrowser, type TabInfo } from './browser.ts';
+import { CHECKING, isWebPage, popupCapture, type CaptureReply } from './capture-actions.ts';
+import { loadNotes } from './notes.ts';
+import { editLinks, notePreview, syncLine } from './popup-view.ts';
 import type { Settings } from './settings.ts';
+import type { State } from './sync.ts';
+import { $, renderStatus } from './ui.ts';
 
 const b = chromeBrowser();
-
-async function refresh(): Promise<void> {
-  renderStatus(await b.storage.get<State>('state'));
-}
-
-$('sync-now').addEventListener('click', () => void b.sendMessage({ type: 'sync-now' }));
-$('choose-waymark').addEventListener('click', () => void b.sendMessage({ type: 'choose-waymark' }));
-$('choose-mine').addEventListener('click', () => void b.sendMessage({ type: 'choose-mine' }));
-$('open-options').addEventListener('click', (e) => {
-  e.preventDefault();
-  void chrome.runtime.openOptionsPage();
-});
-b.storage.onChanged((k) => {
-  if (k === 'state') void refresh();
-});
-void refresh();
-
-// Save page / Update page for the current tab. Opening the popup gave the
-// extension access to this tab (activeTab), so its address is readable. The
-// section is in the HTML from the start, so the popup never changes size
-// (Firefox may not resize a popup whose content grows after it opens).
-const btn = $('capture-btn') as HTMLButtonElement;
-let current: { tabId: number; save: boolean } | undefined;
+const timeOnly = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // The tab the popup is about. In the e2e test build only (which is granted
 // all sites in place of a toolbar click), "?tab=<id>" names it, since a test
 // can't open the real popup over a page.
-async function popupTab() {
+async function popupTab(): Promise<TabInfo | undefined> {
   const override = new URLSearchParams(location.search).get('tab');
   if (override && (chrome.runtime.getManifest().host_permissions ?? []).includes('<all_urls>')) return b.getTab(Number(override));
   return b.activeTab();
 }
 
-async function showCapture(): Promise<void> {
+// ---- Sync: one line, opening by itself when the user must act ----
+
+let syncOpened = false;
+async function renderSync(): Promise<void> {
+  const st = await b.storage.get<State>('state');
+  const s = syncLine(st, timeOnly);
+  $('sync-line').textContent = s.line;
+  renderStatus(st);
+  if (s.expanded && !syncOpened) {
+    ($('sync') as HTMLDetailsElement).open = true;
+    syncOpened = true;
+  }
+}
+$('sync-now').addEventListener('click', () => void b.sendMessage({ type: 'sync-now' }));
+$('choose-waymark').addEventListener('click', () => void b.sendMessage({ type: 'choose-waymark' }));
+$('choose-mine').addEventListener('click', () => void b.sendMessage({ type: 'choose-mine' }));
+$('open-options').addEventListener('click', () => b.openOptions());
+b.storage.onChanged((k) => {
+  if (k === 'state') void renderSync();
+});
+
+// ---- This page: title, address, Save page / Update page ----
+
+const captureBtn = $('capture-btn') as HTMLButtonElement;
+let capturing: { tabId: number; save: boolean } | undefined;
+
+function showOpenLink(href: string): void {
+  const a = $('open-link') as HTMLAnchorElement;
+  a.href = href;
+  a.hidden = false;
+}
+
+async function renderPage(): Promise<void> {
   const tab = await popupTab();
+  $('page-title').textContent = tab?.title || 'This page';
+  $('page-url').textContent = tab?.url && isWebPage(tab.url) ? tab.url.replace(/^https?:\/\//, '') : '';
   const view = popupCapture(tab, tab?.url ? await b.isBookmarked(tab.url) : false);
-  current = undefined;
-  btn.disabled = true;
+  capturing = undefined;
+  captureBtn.disabled = true;
   switch (view.state) {
     case 'waiting':
-      btn.textContent = CHECKING; // shown again when the page finishes loading
+      captureBtn.textContent = CHECKING; // shown again when the page finishes loading
       return;
     case 'unavailable':
-      btn.textContent = 'Save page';
+      captureBtn.hidden = true;
       $('capture-result').textContent = view.note;
       return;
     case 'ready':
-      btn.textContent = view.label;
-      btn.disabled = false;
-      $('capture-result').textContent = '';
-      current = { tabId: tab!.id, save: view.save };
+      captureBtn.hidden = false;
+      captureBtn.textContent = view.label;
+      captureBtn.disabled = false;
+      capturing = { tabId: tab!.id, save: view.save };
   }
 }
 
-btn.addEventListener('click', async () => {
-  if (!current) return;
-  const { tabId, save } = current;
-  btn.disabled = true;
+captureBtn.addEventListener('click', async () => {
+  if (!capturing) return;
+  const { tabId, save } = capturing;
+  captureBtn.disabled = true;
   $('capture-result').textContent = save ? 'Saving…' : 'Capturing…';
   const r = await b.sendMessage<CaptureReply>({ type: 'capture', tabId, save });
   if (r.kind === 'ok') {
     $('capture-result').textContent = r.saved ? 'Saved to the WayMark Inbox and captured.' : 'Captured.';
-    if (r.saved) void showNotes(); // the page exists now: its note and tags can be edited
-    const link = $('capture-link') as HTMLAnchorElement;
-    link.href = r.link;
-    link.hidden = false;
+    showOpenLink(r.link);
+    if (r.saved) {
+      captureBtn.textContent = 'Update page';
+      capturing = { tabId, save: false };
+    }
+    captureBtn.disabled = false;
+    void renderNotes(); // the page (and its capture) exists now
   } else {
     $('capture-result').textContent = r.message;
-    btn.disabled = false;
+    captureBtn.disabled = false;
   }
+});
+
+// ---- Note and tags, read-only, with links to edit them in WayMark ----
+
+let fullNote = '';
+let thumbUrl: string | undefined;
+
+function noteStatus(text: string): void {
+  const p = $('note-status');
+  p.textContent = text;
+  p.hidden = !text;
+}
+
+async function renderNotes(): Promise<void> {
+  const tab = await popupTab();
+  const s = await b.storage.get<Settings>('settings');
+  if (!tab || !isWebPage(tab.url) || !s) return;
+  noteStatus('Loading…');
+  const client = makeClient({ origin: s.origin, key: s.key, fetch: b.fetch });
+  const v = await loadNotes({
+    isBookmarked: (u) => b.isBookmarked(u),
+    client,
+    syncNow: () => b.sendMessage({ type: 'sync-now' }).then(() => {}),
+    progress: noteStatus,
+  }, tab.url);
+  if (v.state === 'not-bookmarked') return noteStatus(''); // only "Save page" is offered
+  if (v.state === 'unavailable') return noteStatus(v.message);
+  noteStatus('');
+  const p = v.page;
+  if (p.title) $('page-title').textContent = p.title;
+  showOpenLink(`${s.origin}/pages/${p.id}`);
+
+  const links = editLinks(s.origin, p.id, p.notes !== '');
+  const editNote = $('edit-note') as HTMLAnchorElement;
+  editNote.textContent = links.note.label;
+  editNote.href = links.note.href;
+  ($('edit-tags') as HTMLAnchorElement).href = links.tags.href;
+  fullNote = p.notes;
+  const preview = notePreview(p.notes);
+  $('note-text').textContent = preview.text;
+  $('note-text').hidden = !p.notes;
+  $('show-all').hidden = !preview.truncated;
+  $('show-all').textContent = 'Show all';
+  $('tags-line').textContent = p.tags.length ? `Tags: ${p.tags.join(', ')}` : 'No tags';
+  $('note-section').hidden = false;
+
+  if (p.capture) {
+    const r = await client.pageThumb(p.id);
+    if (r.kind === 'ok') {
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      thumbUrl = URL.createObjectURL(r.value);
+      const img = $('thumb') as HTMLImageElement;
+      img.src = thumbUrl;
+      img.hidden = false;
+    }
+  }
+}
+
+$('show-all').addEventListener('click', () => {
+  const expanded = $('note-text').classList.toggle('expanded');
+  $('note-text').textContent = expanded ? fullNote : notePreview(fullNote).text;
+  $('show-all').textContent = expanded ? 'Show less' : 'Show all';
 });
 
 // A page still loading when the popup opened is checked again once it's done.
 b.onTabLoaded((t) => {
-  if (t.active && !current) void showCapture();
-});
-void showCapture();
-
-// Note and tags (docs/extension.md). Like the capture section, it's in the
-// HTML from the start; only its state changes.
-const notesEl = $('notes') as HTMLTextAreaElement;
-const tagsEl = $('tags') as HTMLInputElement;
-const saveBtn = $('notes-save') as HTMLButtonElement;
-const discardBtn = $('notes-discard') as HTMLButtonElement;
-let editing: { url: string; pageId: number; base: number; current: Fields; deps: NotesDeps } | undefined;
-let allTags: string[] = [];
-
-function notesState(state: 'loading' | 'off' | 'ready', message: string): void {
-  $('notes-section').dataset.state = state;
-  $('notes-status').textContent = message;
-  const on = state === 'ready';
-  notesEl.disabled = tagsEl.disabled = saveBtn.disabled = !on;
-  if (!on) discardBtn.hidden = true;
-}
-
-function showDraftMark(draft: boolean): void {
-  discardBtn.hidden = !draft;
-  if (draft) $('notes-status').textContent = 'Unsaved draft.';
-}
-
-async function showNotes(): Promise<void> {
-  editing = undefined;
-  $('notes-current').hidden = true;
-  const tab = await popupTab();
-  const s = await b.storage.get<Settings>('settings');
-  if (!tab || !isWebPage(tab.url)) return notesState('off', 'Pages like this have no note.');
-  if (!s) return notesState('off', 'Set up WayMark in the options first.');
-  notesState('loading', 'Loading…');
-  const client = makeClient({ origin: s.origin, key: s.key, fetch: b.fetch });
-  const deps: NotesDeps = {
-    isBookmarked: (u) => b.isBookmarked(u),
-    client,
-    syncNow: () => b.sendMessage({ type: 'sync-now' }).then(() => {}),
-    storage: b.storage,
-    now: () => Date.now(),
-    progress: (m) => { $('notes-status').textContent = m; },
-  };
-  const v = await loadNotes(deps, tab.url);
-  if (v.state === 'not-bookmarked') return notesState('off', 'Save the page to add a note and tags.');
-  if (v.state === 'unavailable') return notesState('off', v.message);
-  editing = { url: tab.url, pageId: v.page.id, base: v.base, current: pageFields(v.page), deps };
-  notesEl.value = v.fields.notes;
-  tagsEl.value = v.fields.tags;
-  notesState('ready', '');
-  showDraftMark(v.draft);
-  void client.tags().then((r) => { if (r.kind === 'ok') allTags = r.value; });
-}
-
-// Every change is kept as a draft (after a short pause), so closing the
-// popup never loses text.
-let draftTimer: ReturnType<typeof setTimeout> | undefined;
-function onEdit(): void {
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => {
-    if (!editing) return;
-    const e = editing;
-    void keepDraft(e.deps, e.url, e.pageId, e.base, { notes: notesEl.value, tags: tagsEl.value }, e.current).then(showDraftMark);
-  }, 300);
-}
-notesEl.addEventListener('input', onEdit);
-tagsEl.addEventListener('input', () => {
-  onEdit();
-  renderSuggestions();
-});
-
-function renderSuggestions(): void {
-  const box = $('tag-suggestions');
-  box.replaceChildren(...suggestTags(tagsEl.value, allTags).map((t) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'suggestion';
-    btn.textContent = t;
-    btn.addEventListener('click', () => {
-      tagsEl.value = applySuggestion(tagsEl.value, t);
-      tagsEl.focus();
-      onEdit();
-      renderSuggestions();
-    });
-    return btn;
-  }));
-}
-
-saveBtn.addEventListener('click', async () => {
-  if (!editing) return;
-  const e = editing;
-  clearTimeout(draftTimer);
-  saveBtn.disabled = true;
-  $('notes-status').textContent = 'Saving…';
-  const fields = { notes: notesEl.value, tags: tagsEl.value };
-  const out = await saveNotes(e.deps, e.url, e.pageId, e.base, fields);
-  saveBtn.disabled = false;
-  switch (out.kind) {
-    case 'saved':
-      e.base = out.edits;
-      e.current = fields;
-      $('notes-current').hidden = true;
-      discardBtn.hidden = true;
-      $('notes-status').textContent = 'Saved.';
-      return;
-    case 'changed':
-      // Show what WayMark has now; keep the user's text to merge by hand.
-      e.base = out.edits;
-      e.current = out.current;
-      $('notes-current-note').textContent = out.current.notes || '(no note)';
-      $('notes-current-tags').textContent = out.current.tags ? `Tags: ${out.current.tags}` : 'No tags.';
-      $('notes-current').hidden = false;
-      discardBtn.hidden = false;
-      $('notes-status').textContent = 'Changed elsewhere since you opened it. Merge your text with the current version, then save again.';
-      return;
-    case 'error':
-      $('notes-status').textContent = `Not saved: ${out.message}`;
+  if (t.active && !capturing) {
+    void renderPage();
+    void renderNotes();
   }
 });
-
-discardBtn.addEventListener('click', async () => {
-  if (!editing) return;
-  const e = editing;
-  clearTimeout(draftTimer);
-  await discardDraft(e.deps, e.url);
-  void showNotes(); // WayMark's current values
+addEventListener('pagehide', () => {
+  if (thumbUrl) URL.revokeObjectURL(thumbUrl);
 });
 
-void showNotes();
+void renderSync();
+void renderPage();
+void renderNotes();

@@ -20,17 +20,25 @@ button { font: inherit; padding: .35rem .8rem; margin: .5rem .5rem 0 0; cursor: 
 button.primary { font-weight: 600; }
 
 label.check { font-weight: normal; display: flex; gap: .5rem; align-items: center; }
-#capture-result { min-height: 2.6em; } /* room for two lines, so the popup keeps its size */
-.capture-link { min-height: 1.4em; }
-#notes-section textarea, #notes-section input { width: 100%; box-sizing: border-box; font: inherit; margin: .25rem 0; }
-#notes-section .current { white-space: pre-wrap; border-left: 3px solid #ccc; padding-left: .5rem; max-height: 6em; overflow: auto; }
-#notes-status { min-height: 1.4em; }
-.suggestions { min-height: 1.6em; }
-button.suggestion { font-size: .85rem; padding: 0 .4rem; margin: 0 .25rem .25rem 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-/* Without a note to edit, the fields are invisible but keep their space,
-   so the popup never changes size after it opens (Firefox may not resize). */
-#notes-section:not([data-state="ready"]) textarea,
-#notes-section:not([data-state="ready"]) input,
-#notes-section:not([data-state="ready"]) #notes-save,
-#notes-section:not([data-state="ready"]) .suggestions { visibility: hidden; }
+/* Popup: fixed width, height follows content (browsers resize popups). */
+body.popup { width: 360px; box-sizing: border-box; padding: .75rem 1rem; }
+.popup-head { display: flex; align-items: center; justify-content: space-between; }
+.popup-head h1 { margin: 0; }
+button.icon { margin: 0; padding: .1rem .4rem; background: none; border: none; font-size: 1.2rem; }
+.page-head { display: flex; gap: .6rem; align-items: flex-start; margin: .75rem 0 .25rem; }
+.page-id { min-width: 0; }
+#page-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#page-url { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#thumb { flex: none; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); object-fit: cover; }
+.actions { display: flex; align-items: baseline; gap: .75rem; }
+.actions button { margin: .5rem 0 0; }
+#capture-result { margin: .25rem 0 0; }
+#capture-result:empty { display: none; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.row h2, .row p { margin: .75rem 0 .25rem; }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; border-left: 3px solid color-mix(in srgb, currentColor 20%, transparent); padding-left: .5rem; }
+.note.expanded { max-height: 20rem; overflow: auto; } /* a very long note scrolls inside, not the popup */
+button.link { background: none; border: none; padding: 0; margin: .25rem 0 0; color: LinkText; text-decoration: underline; }
+#note-status { margin: .75rem 0 0; }
+details#sync { margin-top: .75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding-top: .5rem; }
+details#sync summary { cursor: pointer; font-weight: 600; }

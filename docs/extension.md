@@ -95,16 +95,36 @@ Any other top-level folder, such as Chrome's company-managed bookmarks, isn't sy
 
 Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).
 
-## Note and tags in the popup
+## The popup
 
-On a page you've bookmarked, the popup shows its **note** and **tags** from WayMark, under the capture section. Edit them and select **Save**. The rules are the same as on the page in WayMark (see [pages.md](pages.md)): a plain-text note, and tags separated by commas. As you type a tag, your existing tags are suggested below the field; select one to use it.
+Select the WayMark button in the toolbar. The popup is about the page you're on:
 
-- **Pages that aren't bookmarked** show "Save the page to add a note and tags": select **Save page** first, and the fields appear.
-- **A page bookmarked moments ago** may not have reached WayMark yet (bookmarks are sent about 3 seconds after your last change). The popup then sends it itself, showing "Sending this bookmark to WayMark…", and the fields appear a moment later.
-- **On pages without a note to edit** (browser pages, pages you haven't saved), the section only shows a short message.
-- **Unsaved text is kept as a draft.** The popup closes as soon as you click elsewhere, so whatever you type is kept in this browser. When you open the popup on that page again, it's back, marked **Unsaved draft**: select **Save**, or **Discard** to go back to WayMark's version. Drafts stay in this browser only, and are removed after 30 days.
-- **Changed elsewhere.** If the page's note or tags were saved somewhere else since you started, for example on the page in WayMark, your save is refused. The popup then shows the current version above your text: merge them and select **Save** again (see [pages.md](pages.md#editing-in-two-places)).
-- Saving a note doesn't capture the page, and **Update page** doesn't change the note.
+```
++--------------------------------------+
+| WayMark                        [cog] |
+| [thumb] Kubernetes networking        |
+|         k8s.example/net              |
+| [Update page]   Open in WayMark      |
+|                                      |
+| Note                     Edit note   |
+|   Read the section on network...     |
+|   Show all                           |
+| Tags: infra, k8s         Edit tags   |
+|                                      |
+| > Up to date · 10:42                 |
++--------------------------------------+
+```
+
+- **This page** comes first: its picture (if it's been captured), title and address, **Save page** or **Update page** (see [capture.md](capture.md)), and **Open in WayMark**.
+- **Note and tags** are shown, not edited. A long note shows its first lines; **Show all** shows the rest. **Edit note** (**Add note** if there's none) and **Edit tags** open the page in WayMark in a new tab, ready to type in. **Edit tags** also opens the **Tags (optional)** section.
+  - On a page that isn't bookmarked, only **Save page** is offered; after saving, **Add note** appears.
+  - A page bookmarked moments ago may not have reached WayMark yet (bookmarks are sent about 3 seconds after your last change). The popup then sends it itself, showing "Sending this bookmark to WayMark…".
+- **Sync** is one line: the status and when it last synced. Select it to see **Sync now** and the details. It opens by itself when you need to act: a choice between bookmarks is waiting, or the device key wasn't accepted.
+- **The cog** opens the options.
+
+The popup grows and shrinks with what it shows.
+
+**Updating from an earlier version:** the popup used to edit notes, keeping unsaved text as drafts in the browser. Those drafts are removed when you update. Edit notes on the page in WayMark instead.
 
 ## Capturing pages
 

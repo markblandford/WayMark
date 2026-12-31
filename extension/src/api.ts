@@ -33,7 +33,16 @@ export type CaptureUpload = {
 };
 
 /** A page's note and tags, as GET /api/ext/pages returns them. */
-export type PageNotes = { id: number; url: string; title: string; notes: string; tags: string[]; edits: number; bookmarked: boolean };
+export type PageNotes = {
+  id: number;
+  url: string;
+  title: string;
+  notes: string;
+  tags: string[];
+  edits: number;
+  bookmarked: boolean;
+  capture?: { kind: string; at: string } | null;
+};
 
 /** The outcome of saving a page's note and tags. */
 export type SaveNotes =
@@ -65,6 +74,8 @@ export type Client = {
    *  edit count they started from. */
   savePage(id: number, notes: string, tags: string, edits: number): Promise<Result<SaveNotes>>;
   tags(): Promise<Result<string[]>>;
+  /** A page's capture thumbnail (404 when it has none: "rejected"). */
+  pageThumb(id: number): Promise<Result<Blob>>;
 };
 
 export function makeClient(o: ClientOptions): Client {
@@ -173,6 +184,20 @@ export function makeClient(o: ClientOptions): Client {
         return { kind: 'ok', value: { kind: 'changed', notes: String(b.notes ?? ''), tags: (b.tags as string[] | undefined) ?? [], edits: Number(b.edits) } };
       }
       return r;
+    },
+    async pageThumb(id) {
+      // Not JSON, so fetched directly rather than through call().
+      try {
+        const res = await o.fetch(`${o.origin}/api/ext/pages/${id}/thumb`, {
+          headers: { Authorization: `Bearer ${o.key}` },
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (res.ok) return { kind: 'ok', value: await res.blob() };
+        if (res.status === 401) return { kind: 'unauthorized' };
+        return { kind: 'rejected', status: res.status, message: 'no thumbnail' };
+      } catch {
+        return { kind: 'unreachable', message: `Couldn't reach ${o.origin}.` };
+      }
     },
     async tags() {
       const r = await call('GET', '/api/ext/tags');

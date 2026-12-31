@@ -246,7 +246,14 @@ curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/captures/needed?url=https:/
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/pages?url=https://go.dev/blog"
-# {"id":2,"url":"https://go.dev/blog","title":"Go blog","notes":"","tags":[],"edits":0,"bookmarked":true}
+# {"id":2,"url":"https://go.dev/blog","title":"Go blog","notes":"","tags":[],"edits":0,"bookmarked":true,"capture":null}
+```
+
+`capture` is `null`, or the page's capture: `{"kind":"click","at":"2026-12-31T10:42:00Z"}` (see [capture.md](capture.md)). Its thumbnail is at `GET /api/ext/pages/{id}/thumb`, the same 160 px image the web view shows, or 404 without a capture:
+
+```sh
+curl -s -o thumb.webp -w '%{http_code} %{content_type}\n' -H "Authorization: Bearer $KEY" $WM/api/ext/pages/2/thumb
+# 200 image/webp
 ```
 
 `edits` counts how often the note or tags have been saved. `PUT /api/ext/pages/{id}` saves both, given the `edits` value they started from. Tags are sent as typed, comma-separated, and the same rules as in the web view apply. The request is JSON, at most 512 KiB.

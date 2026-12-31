@@ -47,10 +47,10 @@ On **Pages**, the **Tags** section appears once you've used a tag; select one to
 
 ## Editing in two places
 
-You can edit a page's note and tags on its page in WayMark, or in the browser extension's popup while you're on the page (see [extension.md](extension.md#note-and-tags-in-the-popup)). If the same page is edited in two places at once, WayMark never lets one save silently replace the other:
+You edit a page's note and tags on its page in WayMark; the browser extension's popup shows them, and its **Edit note** link opens that page (see [extension.md](extension.md#the-popup)). If the same page is open for editing in two places at once, for example two tabs or two computers, WayMark never lets one save silently replace the other:
 
 - Every save remembers which version of the note and tags it started from.
-- If they were saved somewhere else since, for example in another tab, on another computer or in the popup, the save is **refused** with "changed elsewhere since you opened it".
+- If they were saved somewhere else since, for example in another tab or on another computer, the save is **refused** with "changed elsewhere since you opened it".
 - WayMark then shows the **current version**, and keeps your text in the form. Copy across what you need, merging the two by hand, and select **Save** again. That save goes through.
 
 Changes to your bookmarks, fetched details and captures don't count as edits, so syncing never causes this.

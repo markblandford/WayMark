@@ -60,12 +60,18 @@ test('popup offers Save page, Update page, waits for loading pages, or explains'
   assert.deepEqual(popupCapture({ ...tab, loading: true }, false), { state: 'ready', label: 'Save page', save: true });
 });
 
-test('the popup has the capture section from the start', async () => {
+test('the popup puts this page first, then the note, then sync', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
-  assert.match(html, /<section id="capture">/, 'not hidden: the popup must not grow after it opens');
+  const at = (re: RegExp) => html.search(re);
+  assert.ok(at(/<section id="page"/) > 0, 'page section');
+  assert.ok(at(/<section id="page"/) < at(/<section id="note-section"/), 'page before note');
+  assert.ok(at(/<section id="note-section"/) < at(/<details id="sync">/), 'note before sync');
   assert.match(html, /id="capture-btn" class="primary" disabled>Checking this page…</);
+  assert.match(html, /id="open-options" class="icon" aria-label="Options"/);
+  assert.doesNotMatch(html, /<textarea/, 'no editor in the popup');
 });
+
 
 test('Save page: Inbox first, then the capture, then a sync', async () => {
   const { srv, capture } = setup();

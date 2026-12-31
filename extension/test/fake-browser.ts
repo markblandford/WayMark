@@ -64,6 +64,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     storage: {
       get: async <T>(k: string) => structuredClone(store.get(k)) as T | undefined,
       set: async (k, v) => { store.set(k, structuredClone(v)); },
+      remove: async (k) => { store.delete(k); },
       onChanged: () => {},
     },
     alarms: {

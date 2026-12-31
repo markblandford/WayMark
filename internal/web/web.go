@@ -109,6 +109,7 @@ func New(d Deps) (http.Handler, error) {
 	api.HandleFunc("GET /api/ext/captures/needed", s.apiCaptureNeeded)
 	api.HandleFunc("GET /api/ext/pages", s.apiPageGet)
 	api.HandleFunc("PUT /api/ext/pages/{id}", s.apiPagePut)
+	api.HandleFunc("GET /api/ext/pages/{id}/thumb", s.apiPageThumb)
 	api.HandleFunc("GET /api/ext/tags", s.apiTags)
 
 	// CrossOriginProtection (Go 1.25+) refuses unsafe-method requests that the

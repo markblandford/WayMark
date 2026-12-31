@@ -73,6 +73,11 @@ async function syncNow(page: Page, extensionId: string): Promise<Page> {
   if (!page.url().startsWith(`chrome-extension://${extensionId}/popup.html`)) {
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
   }
+  // Sync now is inside the popup's Sync section, which is one closed line
+  // unless the user must act: open it first, as a user would.
+  if (!(await page.locator('#sync').evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await page.locator('#sync-line').click();
+  }
   await page.getByRole('button', { name: 'Sync now' }).click();
   return page;
 }
@@ -174,7 +179,7 @@ test('Firefox menu and separators survive Chromium', async ({ extContext, sw, ex
 
   // An unrelated edit, pushed from Chromium, keeps the menu and separators.
   await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Unrelated', url: 'https://unrelated.example/' }));
-  await popup.getByRole('button', { name: 'Sync now' }).click();
+  await syncNow(popup, extensionId);
   await expect(popup.locator('#status-headline')).toHaveText('Up to date');
   const tree = await serverTree(page);
   expect(tree.roots.menu).toEqual([{ type: 'bookmark', title: 'Menu item', url: 'https://menu.example/', added: expect.any(String) }, { type: 'separator' }]);
@@ -276,15 +281,20 @@ test('the popup fills in its capture section as soon as it opens', async ({ extC
   const popup = await extContext.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(popup.locator('#capture-result')).toHaveText('Pages like this can’t be captured.');
-  await expect(popup.locator('#capture-btn')).toBeDisabled();
-  // No note on such a page: the fields keep their space but aren't shown.
-  await expect(popup.locator('#notes-status')).toHaveText('Pages like this have no note.');
-  await expect(popup.locator('#notes')).toBeHidden();
-  await expect(popup.locator('#tags')).toBeHidden();
+  await expect(popup.locator('#capture-btn')).toBeHidden();
+  // No note or tags on such a page; the sync status is one closed line.
+  await expect(popup.locator('#note-section')).toBeHidden();
+  await expect(popup.locator('#sync-line')).not.toBeEmpty();
+  await expect(popup.locator('#sync-now')).toBeHidden();
+  await popup.locator('#sync-line').click();
+  await expect(popup.locator('#sync-now')).toBeVisible();
+  // This page, then the note area, then sync.
+  const top = (sel: string) => popup.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
+  expect(await top('#page')).toBeLessThan(await top('#sync'));
   await popup.close();
 });
 
-test('popup edits a note, and conflicts are refused', async ({ extContext, extensionId, sw, page }) => {
+test('popup shows the note and opens WayMark to edit it', async ({ extContext, extensionId, sw, page }) => {
   const url = `https://notes.example/page-${stamp}`;
   const title = `Notes page ${stamp}`;
   const site = await extContext.newPage();
@@ -297,44 +307,46 @@ test('popup edits a note, and conflicts are refused', async ({ extContext, exten
   const openPopup = async () => {
     const p = await extContext.newPage();
     await p.goto(`chrome-extension://${extensionId}/popup.html?tab=${tabId}`);
-    await expect(p.locator('#notes')).toBeEnabled({ timeout: 15_000 });
+    await expect(p.locator('#note-section')).toBeVisible({ timeout: 15_000 });
     return p;
   };
 
-  // Save a note and a tag from the popup; WayMark's page view shows them.
+  // No note yet: "Add note" opens the page in WayMark with the note focused.
   let popup = await openPopup();
-  await popup.locator('#notes').fill('read chapter 3');
-  await popup.locator('#tags').fill('books');
-  await popup.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(popup.locator('#notes-status')).toHaveText('Saved.');
-  await page.goto(`${BASE}/pages?q=${stamp}`);
-  await page.getByRole('link', { name: title }).click();
-  await expect(page.locator('.notes')).toHaveText('read chapter 3');
-  await expect(page.getByLabel('Tags')).toHaveValue('books');
-
-  // Edit on the web, then save from the popup, which started before it: refused.
-  await page.locator('#notes').fill('from the web');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await popup.locator('#notes').fill('from the popup');
-  await popup.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(popup.locator('#notes-status')).toContainText('Changed elsewhere');
-  await expect(popup.locator('#notes-current-note')).toHaveText('from the web');
-  await expect(popup.locator('#notes')).toHaveValue('from the popup');
-  // Merge and save again: accepted.
-  await popup.locator('#notes').fill('from the web, and the popup');
-  await popup.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(popup.locator('#notes-status')).toHaveText('Saved.');
-
-  // A draft survives closing the popup; Discard goes back to WayMark's note.
-  await popup.locator('#notes').fill('half a thought');
-  await popup.waitForTimeout(600);
+  await expect(popup.locator('#edit-note')).toHaveText('Add note');
+  await expect(popup.locator('#tags-line')).toHaveText('No tags');
+  const [editTab] = await Promise.all([extContext.waitForEvent('page'), popup.locator('#edit-note').click()]);
+  await editTab.waitForLoadState();
+  expect(editTab.url()).toMatch(/\/pages\/\d+\?edit=note$/);
+  await expect(editTab.locator('#notes')).toBeFocused();
+  // Write a long note and a tag there.
+  const longNote = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the note`).join('\n');
+  await editTab.locator('#notes').fill(longNote);
+  await editTab.getByText('Tags (optional)').click();
+  await editTab.getByLabel('Tags').fill('books');
+  await editTab.getByRole('button', { name: 'Save' }).click();
+  await editTab.close();
   await popup.close();
+
+  // The popup shows them read-only: a preview, Show all grows the popup.
   popup = await openPopup();
-  await expect(popup.locator('#notes')).toHaveValue('half a thought');
-  await expect(popup.locator('#notes-status')).toHaveText('Unsaved draft.');
-  await popup.getByRole('button', { name: 'Discard' }).click();
-  await expect(popup.locator('#notes')).toHaveValue('from the web, and the popup');
+  await expect(popup.locator('#edit-note')).toHaveText('Edit note');
+  await expect(popup.locator('#tags-line')).toHaveText('Tags: books');
+  await expect(popup.locator('#note-text')).toHaveText(/^Line 1 of the note\nLine 2[\s\S]*Line 4 of the note$/);
+  // The content's own height: a real popup is sized to it (opened as a tab
+  // in this test, the document is at least the window's height).
+  const contentHeight = () => popup.evaluate(() => document.body.getBoundingClientRect().height);
+  const before = await contentHeight();
+  await popup.getByRole('button', { name: 'Show all' }).click();
+  await expect(popup.locator('#note-text')).toContainText('Line 12 of the note');
+  expect(await contentHeight()).toBeGreaterThan(before);
+  await expect(popup.locator('textarea')).toHaveCount(0);
+
+  // Edit tags opens the tags section, focused.
+  const [tagsTab] = await Promise.all([extContext.waitForEvent('page'), popup.locator('#edit-tags').click()]);
+  await tagsTab.waitForLoadState();
+  await expect(tagsTab.getByLabel('Tags')).toBeFocused();
+  await tagsTab.close();
   await popup.close();
   await site.close();
 });
-

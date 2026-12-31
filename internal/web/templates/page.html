@@ -55,10 +55,10 @@
 <form method="post" action="/pages/{{.Data.Page.ID}}">
   <input type="hidden" name="edits" value="{{.Data.Edits}}">
   <p><label for="notes">Notes</label><br>
-  <textarea id="notes" name="notes" rows="8" cols="70">{{.Data.Notes}}</textarea></p>
+  <textarea id="notes" name="notes" rows="8" cols="70"{{if eq .Data.Focus "note"}} autofocus{{end}}>{{.Data.Notes}}</textarea></p>
   <p class="hint">Plain text: shown exactly as typed; web addresses become links.</p>
-  <details{{if .Data.Tags}} open{{end}}><summary>Tags (optional)</summary>
-  <p><label>Tags <input name="tags" value="{{.Data.Tags}}" placeholder="reading, to do"></label></p>
+  <details{{if or .Data.Tags (eq .Data.Focus "tags")}} open{{end}}><summary>Tags (optional)</summary>
+  <p><label>Tags <input name="tags" value="{{.Data.Tags}}" placeholder="reading, to do"{{if eq .Data.Focus "tags"}} autofocus{{end}}></label></p>
   <p class="hint">Extra names for this page that live only in WayMark; separate them with commas. Your bookmark folders already appear as labels.</p>
   </details>
   <button type="submit">Save</button>

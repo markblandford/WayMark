@@ -7,36 +7,49 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body class="popup">
-  <h1>WayMark</h1>
-  <div id="status">
-    <p id="status-headline"></p>
-    <p id="status-detail"></p>
-  </div>
-  <button type="button" id="choose-waymark" class="primary">Use WayMark's bookmarks</button>
-  <button type="button" id="choose-mine">Keep this browser's</button>
-  <button type="button" id="sync-now">Sync now</button>
-  <section id="capture">
-    <h2>This page</h2>
-    <button type="button" id="capture-btn" class="primary" disabled>Checking this page…</button>
-    <p id="capture-result" role="status"></p>
-    <p class="capture-link"><a id="capture-link" href="#" target="_blank" rel="noopener" hidden>Open in WayMark</a></p>
-  </section>
-  <section id="notes-section" data-state="loading">
-    <h2>Note and tags</h2>
-    <p id="notes-status" role="status">Loading…</p>
-    <div id="notes-current" hidden>
-      <p class="hint">Current version in WayMark:</p>
-      <p id="notes-current-note" class="current"></p>
-      <p id="notes-current-tags" class="hint"></p>
+  <header class="popup-head">
+    <h1>WayMark</h1>
+    <button type="button" id="open-options" class="icon" aria-label="Options" title="Options">⚙</button>
+  </header>
+
+  <section id="page" aria-label="This page">
+    <div class="page-head">
+      <img id="thumb" alt="" width="80" height="50" hidden>
+      <div class="page-id">
+        <p id="page-title"></p>
+        <p id="page-url" class="hint"></p>
+      </div>
     </div>
-    <label for="notes" class="sr-only">Note</label>
-    <textarea id="notes" rows="6" placeholder="A note about this page" disabled></textarea>
-    <label for="tags" class="sr-only">Tags</label>
-    <input id="tags" type="text" placeholder="Tags, separated by commas" autocomplete="off" disabled>
-    <div id="tag-suggestions" class="suggestions"></div>
-    <button type="button" id="notes-save" class="primary" disabled>Save</button>
-    <button type="button" id="notes-discard" hidden>Discard</button>
+    <div class="actions">
+      <button type="button" id="capture-btn" class="primary" disabled>Checking this page…</button>
+      <a id="open-link" href="#" target="_blank" rel="noopener" hidden>Open in WayMark</a>
+    </div>
+    <p id="capture-result" role="status"></p>
   </section>
-  <p><a href="#" id="open-options">Options</a></p>
+
+  <p id="note-status" class="hint" role="status" hidden></p>
+  <section id="note-section" aria-label="Note and tags" hidden>
+    <div class="row">
+      <h2>Note</h2>
+      <a id="edit-note" href="#" target="_blank" rel="noopener">Edit note</a>
+    </div>
+    <p id="note-text" class="note"></p>
+    <button type="button" id="show-all" class="link" hidden>Show all</button>
+    <div class="row">
+      <p id="tags-line"></p>
+      <a id="edit-tags" href="#" target="_blank" rel="noopener">Edit tags</a>
+    </div>
+  </section>
+
+  <details id="sync">
+    <summary id="sync-line"></summary>
+    <div id="status">
+      <p id="status-headline"></p>
+      <p id="status-detail"></p>
+    </div>
+    <button type="button" id="choose-waymark" class="primary">Use WayMark's bookmarks</button>
+    <button type="button" id="choose-mine">Keep this browser's</button>
+    <button type="button" id="sync-now">Sync now</button>
+  </details>
 </body>
 </html>

@@ -44,6 +44,7 @@ export interface Browser {
   storage: {
     get<T>(key: string): Promise<T | undefined>;
     set(key: string, value: unknown): Promise<void>;
+    remove(key: string): Promise<void>;
     onChanged(cb: (key: string) => void): void;
   };
   alarms: {
@@ -115,6 +116,7 @@ export function chromeBrowser(): Browser {
         return r[key] as T | undefined;
       },
       set: (key, value) => chrome.storage.local.set({ [key]: value }),
+      remove: (key) => chrome.storage.local.remove(key),
       onChanged(cb) {
         chrome.storage.onChanged.addListener((changes, area) => {
           if (area === 'local') for (const k of Object.keys(changes)) cb(k);

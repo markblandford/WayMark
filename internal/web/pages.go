@@ -159,6 +159,7 @@ func (s *server) pagesList(w http.ResponseWriter, r *http.Request) {
 type pageData struct {
 	Page        pages.Page
 	Edits       int64               // the edit count the form starts from
+	Focus       string              // "note" or "tags": the field to put the cursor in (?edit=)
 	Conflict    *pages.ChangedError // the current note and tags, after a refused save
 	IgnoreLinks []navLink
 	Fetching    bool   // fetching is on (shows "Fetch again")
@@ -195,6 +196,7 @@ func (s *server) pageView(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "page.html", p.DisplayTitle(), pageData{
 		Page: p, Notes: p.Notes, Tags: strings.Join(p.Tags, ", "), Saved: r.URL.Query().Get("saved") == "1",
 		Fetching: s.Worker != nil, Fetched: r.URL.Query().Get("fetched"), IgnoreLinks: ignoreLinks(p), Edits: p.Edits,
+		Focus: editFocus(r.URL.Query().Get("edit")),
 	})
 }
 
@@ -292,4 +294,12 @@ func (s *server) pageFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/pages/"+strconv.FormatInt(id, 10)+"?fetched="+url.QueryEscape(o.Status), http.StatusSeeOther)
+}
+
+// editFocus is the field an "Edit note" or "Edit tags" link asks for.
+func editFocus(v string) string {
+	if v == "note" || v == "tags" {
+		return v
+	}
+	return ""
 }

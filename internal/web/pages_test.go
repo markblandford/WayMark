@@ -243,3 +243,22 @@ func TestPageSave_MissingEditsIsConflict(t *testing.T) {
 		t.Error("a form without a count overwrote the note")
 	}
 }
+
+func TestPageView_EditFocus(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.pushPages(twoFolders)
+	id := e.pageID("https://pkg.go.dev/")
+	note := e.web("GET", "/pages/"+id+"?edit=note", "friend@example.com", nil)
+	want(t, note, 200, `<textarea id="notes" name="notes" rows="8" cols="70" autofocus>`)
+	if strings.Contains(note.body, "<details open>") {
+		t.Error("tags opened for ?edit=note")
+	}
+	tags := e.web("GET", "/pages/"+id+"?edit=tags", "friend@example.com", nil)
+	want(t, tags, 200, "<details open><summary>Tags (optional)</summary>", `placeholder="reading, to do" autofocus>`)
+	for _, q := range []string{"", "?edit=other", "?edit=note%22"} {
+		if strings.Contains(e.web("GET", "/pages/"+id+q, "friend@example.com", nil).body, "autofocus") {
+			t.Errorf("%q focuses a field", q)
+		}
+	}
+}

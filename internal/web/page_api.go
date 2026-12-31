@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/markblandford/waymark/internal/pages"
 )
@@ -22,6 +23,12 @@ type apiPage struct {
 	Tags       []string `json:"tags"`
 	Edits      int64    `json:"edits"`
 	Bookmarked bool     `json:"bookmarked"`
+	Capture    *apiCap  `json:"capture"` // null without a capture
+}
+
+type apiCap struct {
+	Kind string `json:"kind"`
+	At   string `json:"at"`
 }
 
 // apiPageGet is GET /api/ext/pages?url=: the key owner's page for an address.
@@ -47,7 +54,11 @@ func (s *server) apiPageGet(w http.ResponseWriter, r *http.Request) {
 	if tags == nil {
 		tags = []string{}
 	}
-	writeJSON(w, http.StatusOK, apiPage{p.ID, p.Key, p.DisplayTitle(), p.Notes, tags, p.Edits, p.Bookmarked})
+	var c *apiCap
+	if p.Capture != nil {
+		c = &apiCap{p.Capture.Kind, p.Capture.At.UTC().Format(time.RFC3339)}
+	}
+	writeJSON(w, http.StatusOK, apiPage{p.ID, p.Key, p.DisplayTitle(), p.Notes, tags, p.Edits, p.Bookmarked, c})
 }
 
 // apiPagePut is PUT /api/ext/pages/{id}: saves the note and tags if the page
@@ -119,4 +130,29 @@ func (s *server) apiTags(w http.ResponseWriter, r *http.Request) {
 		tags = []string{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tags": tags})
+}
+
+// apiPageThumb is GET /api/ext/pages/{id}/thumb: a page's capture thumbnail
+// for the popup, which authenticates with its device key (the web route is
+// behind Cloudflare Access).
+func (s *server) apiPageThumb(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		apiError(w, r, http.StatusNotFound, "no such capture")
+		return
+	}
+	ct, data, err := s.Pages.CaptureImage(r.Context(), currentUser(r).ID, id, "thumb")
+	if errors.Is(err, pages.ErrNotFound) {
+		apiError(w, r, http.StatusNotFound, "no such capture")
+		return
+	}
+	if err != nil {
+		s.Logger.Error("capture thumb", "err", err)
+		apiError(w, r, http.StatusInternalServerError, "could not load the thumbnail")
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(data)
 }

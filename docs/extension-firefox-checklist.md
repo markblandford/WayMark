@@ -78,11 +78,11 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 | 27 | Delete the Bread page's capture (`sqlite3 waymark.db "DELETE FROM page_captures WHERE kind = 'auto'"`), then open `https://en.wikipedia.org/wiki/Bread` in a **private window** | No capture appears for it |
 | 28 | Ignore `wikipedia.org` on WayMark's Ignored sites page. Bookmark `https://en.wikipedia.org/wiki/Cheese` and open it in a normal window | No capture appears for it, and the Fermentation page keeps its "Saved by you" capture |
 | 29 | Turn **Capture bookmarked pages automatically** off, then select **Sync now** in the popup | "Automatic capture is off…"; Sync now still reaches the server. If the options page shows **Allow access to your WayMark server again**, select it and allow, then Sync now works |
-| 30 | Bookmark `https://www.gnu.org/philosophy/free-sw.html`, and straight away open the popup on it | After a moment, "Note and tags" shows empty fields (the new bookmark was sent first) |
-| 31 | Type the note `read later` and the tag `phi`, choose the suggested tag if one appears, and select **Save** | "Saved."; WayMark's page for it shows the note and the tag |
-| 32 | Type `half a thought` in the note, click on the page so the popup closes, then open the popup again | The note shows `half a thought` and "Unsaved draft." |
-| 33 | Select **Discard** | The note is back to `read later` |
-| 34 | Open WayMark's page for it in a tab, change the note to `from the web` and **Save**. Then, in the popup (opened before that save), change the note to `from the popup` and **Save** | "Changed elsewhere…", with `from the web` shown as the current version, and `from the popup` still in the field. Merge, **Save** again: "Saved." |
+| 30 | Bookmark `https://www.gnu.org/gnu/gnu-history.html`, and straight away open the popup on it | "Sending this bookmark to WayMark…" briefly, then the page's title and address first, **Add note**, "No tags", and a one-line sync status at the bottom |
+| 31 | Select **Add note** | A new tab opens the page in WayMark with the cursor in the note. Type twelve short lines, add the tag `history`, **Save** |
+| 32 | Open the popup on the page again | The first lines of the note with **Show all**, "Tags: history", and **Edit note**. **Show all** shows all twelve lines, and the popup grows; **Show less** shrinks it |
+| 33 | Select **Edit tags** | WayMark opens with **Tags (optional)** open and the cursor in the tags field |
+| 34 | Select the sync line in the popup, then **Sync now**. Open the popup on an empty new tab | The line expands to the details and **Sync now**; on the new tab, "Pages like this can’t be captured." and no note section |
 
 **Push a change as the other device** (checks 8 and 10). This adds one bookmark to the toolbar on top of the server's current version:
 

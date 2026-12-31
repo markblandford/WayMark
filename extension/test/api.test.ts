@@ -115,3 +115,15 @@ test('page, savePage and tags', async () => {
 
   assert.deepEqual(await client(answering(200, { tags: ['Go', 'Reading'] })).tags(), { kind: 'ok', value: ['Go', 'Reading'] });
 });
+
+test('pageThumb returns the image, or rejected without one', async () => {
+  const img = (async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://wm.example/api/ext/pages/7/thumb');
+    assert.equal((init.headers as Record<string, string>).Authorization, 'Bearer wm_k');
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'image/webp' } });
+  }) as unknown as typeof fetch;
+  const r = await client(img).pageThumb(7);
+  assert.equal(r.kind, 'ok');
+  assert.equal(r.kind === 'ok' && r.value.size, 3);
+  assert.equal((await client(answering(404, { error: 'no such capture' })).pageThumb(7)).kind, 'rejected');
+});
