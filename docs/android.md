@@ -39,7 +39,7 @@ If Chrome on your phone can't fetch the manifest with your Access session, an Ac
 - `manifest.webmanifest`
 - `static/icon-192.png`, `static/icon-512.png` and `static/icon-maskable-512.png`
 
-Bypass those exact paths only, never `static/*` or `/` (see [deploy.md](deploy.md#cloudflare-access)). **This isn't enough on its own today:** WayMark checks the Access token itself on every web request, so it would still refuse these paths without one. Serving them without a token would need a change to WayMark, and it would let anyone who knows your host name see that it runs WayMark. Report the problem first.
+Bypass those exact paths only, never `static/*` or `/` (see [deploy.md](deploy.md#2-set-up-cloudflare-access)). **This isn't enough on its own today:** WayMark checks the Access token itself on every web request, so it would still refuse these paths without one. Serving them without a token would need a change to WayMark, and it would let anyone who knows your host name see that it runs WayMark. Report the problem first.
 
 ## Updating the icons
 

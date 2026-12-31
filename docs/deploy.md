@@ -1,99 +1,307 @@
 # Deploying WayMark
 
-WayMark runs as one container with its SQLite database in a volume, behind Cloudflare Access.
+This guide takes you from nothing to a running WayMark that you and your browsers can reach at `https://waymark.example.com`. It uses Docker Compose, Cloudflare Access for sign-in, and a Cloudflare Tunnel, so your server needs no open inbound port.
 
 ```
-browser --> Cloudflare Access --> (tunnel) --> waymark container --> /data/waymark.db
-extension ------ bypass for /api/ext/* --^       checks its own API key
+browser --> Cloudflare Access --> Cloudflare Tunnel --> waymark container --> /data/waymark.db
+extension ------ bypass for /api/ext/* ----^               checks its own device keys
 ```
 
-## Configuration
+WayMark checks every request itself: the Access sign-in on every web page, and a device key on every extension request. Access and the tunnel keep everything else away from it.
 
-All settings are environment variables.
+**Steps**
+1. [What you need](#what-you-need)
+2. [Get the code](#1-get-the-code)
+3. [Set up Cloudflare Access](#2-set-up-cloudflare-access)
+4. [Create the tunnel](#3-create-the-tunnel)
+5. [Configure](#4-configure)
+6. [Start WayMark](#5-start-waymark)
+7. [Sign in and check](#6-sign-in-and-check)
+8. [Connect your browsers and phones](#7-connect-your-browsers-and-phones)
+
+**Then:** [Settings](#settings) · [Adding people](#adding-people) · [Upgrading](#upgrading) · [Backups and restoring](#backups-and-restoring) · [Rolling back](#rolling-back) · [Without Compose or a tunnel](#without-compose-or-a-tunnel) · [Troubleshooting](#troubleshooting)
+
+## What you need
+
+- **A server** running Linux with **Docker** and the **Docker Compose plugin** (`docker compose version` works). WayMark is small: 1 CPU and 512 MB of memory are plenty. Plan disk space for history and page snapshots (see [operations.md](operations.md#tree-history-storage)).
+- **Git**, to get the code.
+- **A domain on Cloudflare,** such as `example.com`, so WayMark can live at a host name like `waymark.example.com`.
+- **A Cloudflare Zero Trust account.** The free plan covers up to 50 users. When you first open Zero Trust, you choose a **team name**, which gives a team domain like `myteam.cloudflareaccess.com`.
+- **Outbound internet access** from the server: to Cloudflare, and, unless you turn fetching off, to the sites you bookmark (see [Settings](#settings)).
+
+To use the browser extension, you'll also need **Node.js** (current LTS) on the computer where you build it (see [extension.md](extension.md#installing)).
+
+## 1. Get the code
+
+On the server:
+
+```sh
+git clone https://github.com/markblandford/WayMark.git waymark
+cd waymark/deploy
+```
+
+The `deploy` folder holds `compose.yaml` and two settings templates. Run every `docker compose` command in this guide from this folder.
+
+## 2. Set up Cloudflare Access
+
+Access decides who can open WayMark in a browser. Set it up **before** the tunnel, so the host name is never reachable without it.
+
+In the [Cloudflare Zero Trust dashboard](https://one.dash.cloudflare.com/):
+
+1. **Create the WayMark application.** Go to **Access → Applications → Add an application → Self-hosted**.
+   - **Application name:** `WayMark`.
+   - **Application domain:** your WayMark host name, such as `waymark.example.com`, with no path.
+   - **Session duration:** the 24-hour default works well. Longer means signing in less often on your phone (see [android.md](android.md#when-your-access-session-has-expired)).
+   - **Policy:** add one with action **Allow**, and an **Include** rule of **Emails** listing the people who may use WayMark. Start with your own.
+   - **Login methods:** **One-time PIN** (a code sent by email) works with no further setup. You can add others, such as Google, later.
+2. **Copy the audience tag.** Open the application's **Overview** and copy its **Application Audience (AUD) Tag**. You'll need it in step 4.
+3. **Note your team domain.** It's shown under **Settings → Custom Pages** (or **Settings → General**), and looks like `myteam.cloudflareaccess.com`.
+4. **Bypass the extension API, and nothing else.** The browser extension and phone Shortcuts can't sign in through Access; they use WayMark's own device keys instead. Add a **second** self-hosted application:
+   - **Application name:** `WayMark extension API`.
+   - **Application domain:** the same host name, with the path **`api/ext/*`**.
+   - **Policy:** action **Bypass**, with an **Include** rule of **Everyone**.
+
+   Don't widen this bypass, for example to `api/*` or `/`. Every other path would then reach WayMark without an Access token, and WayMark would refuse it with 401. Nothing would become public, but nothing would work either.
+
+Every new person must be allowed in **both** places: this Access policy, and WayMark itself (see [Adding people](#adding-people)).
+
+## 3. Create the tunnel
+
+The tunnel lets Cloudflare reach WayMark without your server accepting any inbound connection.
+
+1. In Zero Trust, go to **Networks → Tunnels → Create a tunnel**, choose **Cloudflared**, and name it `waymark`.
+2. On the install page, choose **Docker**. The command shown ends with `--token eyJ…`. Copy **only the token** (the long value after `--token`). You won't run that command: Compose runs `cloudflared` for you.
+3. Select **Next**, and add a **public host name**:
+   - **Subdomain** `waymark`, **Domain** `example.com` (the host name you used in step 2);
+   - **Service:** type **HTTP**, URL **`waymark:8080`**.
+
+   `waymark` is the container's name on the Compose network, so the tunnel reaches it directly.
+4. Save the tunnel. Its status shows **Inactive** until you start it in step 5.
+
+## 4. Configure
+
+In the `deploy` folder, create the two settings files from their templates:
+
+```sh
+cp waymark.env.example waymark.env
+cp tunnel.env.example tunnel.env
+chmod 600 waymark.env tunnel.env
+```
+
+Edit **`waymark.env`**:
+
+```sh
+WAYMARK_ACCESS_TEAM_DOMAIN=myteam.cloudflareaccess.com   # host name only, no https://
+WAYMARK_ACCESS_AUD=4714c1358e65fe4b408ad6d432a5f878f08194bdb4752441fd56faefa9b2b6f2
+WAYMARK_ADMIN_EMAIL=you@example.com                       # exactly as you sign in to Access
+WAYMARK_FETCH=on
+```
+
+Edit **`tunnel.env`** and paste the token from step 3:
+
+```sh
+TUNNEL_TOKEN=eyJ...
+```
+
+Git ignores both files. Keep them private: anyone with the tunnel token can run your tunnel. The settings are kept apart so that WayMark never sees the tunnel token, and `cloudflared` never sees WayMark's settings. Every setting is described in [Settings](#settings).
+
+## 5. Start WayMark
+
+```sh
+docker compose up -d --build
+```
+
+The first run builds the WayMark image from the repository, which takes a few minutes, and downloads `cloudflared`. Then check both containers:
+
+```sh
+docker compose ps
+# NAME             ...   STATUS
+# waymark          ...   Up 10 seconds
+# waymark-tunnel   ...   Up 10 seconds
+
+docker compose logs waymark
+# ... level=INFO msg="WayMark listening" addr=[::]:8080 mode=production
+```
+
+On first start, WayMark creates its database in the `waymark-data` volume and makes `WAYMARK_ADMIN_EMAIL` an admin. In Zero Trust, the tunnel's status changes to **Healthy**.
+
+If WayMark stops straight away, `docker compose logs waymark` names the problem, such as a missing setting (see [Troubleshooting](#troubleshooting)).
+
+## 6. Sign in and check
+
+1. Open `https://waymark.example.com` in a browser. Access asks you to sign in: with One-time PIN, enter your email, then the code it sends.
+2. WayMark opens on **Pages**, which is empty for now. As an admin, you also see **Users** in the menu.
+
+Then check that the extension API bypass works, from any computer:
+
+```sh
+curl -s https://waymark.example.com/api/ext/me
+# {"error":"unauthorized"}
+```
+
+That answer comes from WayMark itself, so the bypass is right. If you get an HTML sign-in page instead, the `api/ext/*` application from step 2 is missing, or its path is wrong.
+
+## 7. Connect your browsers and phones
+
+1. **Browsers:** build the extension and load it into each browser (see [extension.md](extension.md#installing)). Its options page guides you through creating a **Full** device key on WayMark's **Devices** page, and through your first sync.
+2. **Android:** install WayMark from Chrome's menu to share pages to it (see [android.md](android.md)).
+3. **iPhone and iPad:** build the Save to WayMark Shortcut with an **Inbox only** key (see [ios.md](ios.md)).
+
+Each browser profile and each phone gets its own key, so you can revoke one without affecting the others (see [devices.md](devices.md)).
+
+## Settings
+
+All settings are environment variables, set in `deploy/waymark.env`.
 
 | Variable | Required | Default | Example | Purpose |
 |---|---|---|---|---|
 | `WAYMARK_ACCESS_TEAM_DOMAIN` | yes | | `myteam.cloudflareaccess.com` | Your Cloudflare Zero Trust team domain. Host name only, without `https://` |
-| `WAYMARK_ACCESS_AUD` | yes | | `4714c1358e65fe4b408ad6d432a5f878f08194bdb4752441fd56faefa9b2b6f2` | The Access application's audience (AUD) tag |
-| `WAYMARK_ADMIN_EMAIL` | on first start | | `you@example.com` | Makes sure this user exists and is an admin at every start (see [operations.md](operations.md)) |
-| `WAYMARK_DB` | no | `/data/waymark.db` | | Database file |
-| `WAYMARK_LISTEN` | no | `:8080` | `127.0.0.1:8080` | Listen address |
-| `WAYMARK_FETCH` | no | `on` | `off` | Fetch page titles, descriptions and favicons from bookmarked sites (see [fetching.md](fetching.md)). `off` stops all requests to bookmarked sites |
+| `WAYMARK_ACCESS_AUD` | yes | | `4714c1358e65…` | The WayMark Access application's audience (AUD) tag |
+| `WAYMARK_ADMIN_EMAIL` | on first start | | `you@example.com` | Makes sure this user exists and is an admin at every start (see [operations.md](operations.md#the-first-admin)) |
+| `WAYMARK_DB` | no | `/data/waymark.db` | | The database file. Keep it inside the `/data` volume |
+| `WAYMARK_LISTEN` | no | `:8080` | `127.0.0.1:8080` | The listen address. The tunnel's service URL must use the same port |
+| `WAYMARK_FETCH` | no | `on` | `off` | Fetch page titles, descriptions and icons from bookmarked sites (see [fetching.md](fetching.md)). `off` stops all requests to bookmarked sites |
 
-WayMark refuses to start if a required setting is missing, and names the setting in its error:
+WayMark refuses to start if a required setting is missing, and its error names the setting:
 
 ```
 error: WAYMARK_ACCESS_TEAM_DOMAIN is required
 WAYMARK_ACCESS_AUD is required
 ```
 
-It also refuses to start if there is no enabled admin and `WAYMARK_ADMIN_EMAIL` is not set.
+It also refuses to start if there's no enabled admin and `WAYMARK_ADMIN_EMAIL` isn't set.
 
-## Cloudflare Access
+After changing `waymark.env`, apply it with `docker compose up -d`. Compose recreates the container and keeps the database volume.
 
-WayMark trusts nothing about the network path. It verifies the Access token on every web request itself, so Access must be in front of it.
+**Outbound access.** WayMark needs to reach:
+- your Access team domain, for its signing keys. It fetches them from `https://<team domain>/cdn-cgi/access/certs` at startup and every hour. If it can't, web pages return 503 until it can; the extension API keeps working;
+- with `WAYMARK_FETCH=on`, the sites you bookmark, on ports 80 and 443, or whatever port an address names.
 
-1. **Create the application.** In the Cloudflare Zero Trust dashboard, go to **Access → Applications → Add an application → Self-hosted**. Set the application domain to your WayMark host name, such as `waymark.example.com`, and add an **Allow** policy that includes the emails of the people who should use WayMark.
-2. **Find the audience tag.** Open the application's overview and copy its **Application Audience (AUD) Tag** into `WAYMARK_ACCESS_AUD`.
-3. **Find the team domain.** Under **Settings → Custom Pages** (or your team settings), the team domain looks like `myteam.cloudflareaccess.com`. Put it in `WAYMARK_ACCESS_TEAM_DOMAIN`.
-4. **Bypass the extension API, and nothing else.** Add a second self-hosted application for the same domain with the path **`api/ext/*`**, and a policy whose action is **Bypass** for **Everyone**. The browser extension authenticates these requests with its own device key.
+When fetching, it never connects to private or local networks (see [fetching.md](fetching.md#safety-rules)). The sites see your server's IP address. Fetching needs **direct** outbound access: proxy settings are ignored for safety, so if your server must go through a proxy, set `WAYMARK_FETCH=off`.
 
-   Don't widen this bypass, for example to `api/*` or `/`. Every other path would then reach WayMark without an Access token and be refused with 401.
+## Adding people
 
-Every new user must be allowed in **both** places: the Access **Allow** policy and WayMark itself (see [operations.md](operations.md)).
+WayMark is for you, or a few trusted people. To add someone:
 
-**Outbound access.** The server needs to reach:
-- your Access team domain, for its signing keys;
-- with `WAYMARK_FETCH` on (the default), the sites you bookmark, on ports 80 and 443 or whatever port an address names.
+1. Add their email to the **Allow** policy of the WayMark Access application (step 2).
+2. In WayMark, open **Users**, enter the same email, and select **Add user**.
 
-It never connects to private or local networks for fetching (see [fetching.md](fetching.md#safety-rules)). The sites see your server's IP address. Fetching needs **direct** outbound access: proxy settings are ignored for safety, so behind a mandatory proxy, set `WAYMARK_FETCH=off`.
+Without both steps, they can't sign in. See [operations.md](operations.md#managing-users) for admin rights, disabling users, and the command line for when you're locked out.
 
-WayMark fetches Access's public signing keys from `https://<team domain>/cdn-cgi/access/certs` at startup and every hour. If it can't get them, web pages return 503 until it can. The extension API keeps working.
+## Upgrading
 
-## Running the container
+1. **Back up first** (see below).
+2. Get the new code and rebuild:
 
-**Rolling back:** the database is migrated forward when WayMark starts, and older builds ignore columns they don't know. One case matters: builds before Inbox-only keys (database version 14) don't know about key access, so they would give **Inbox-only keys full access**. Before running such a build, revoke every Inbox-only key on each user's Devices page.
+   ```sh
+   cd waymark
+   git pull
+   cd deploy
+   docker compose up -d --build
+   ```
 
-Build the image from the repository root:
+3. Check that `docker compose logs waymark` shows "WayMark listening".
+
+WayMark updates its database automatically when it starts. Your browsers' extensions are updated separately: rebuild and reload them (see [extension.md](extension.md#installing)).
+
+## Backups and restoring
+
+Everything WayMark stores is in the `waymark-data` volume: the database file `waymark.db`, plus `waymark.db-wal` and `waymark.db-shm` while it's running. Scheduled backups aren't built in yet, so back the volume up yourself.
+
+### Backing up
+
+Stop WayMark for a few seconds, so the copy is consistent, then archive the volume:
+
+```sh
+cd waymark/deploy
+docker compose stop waymark
+docker run --rm -v waymark-data:/data:ro -v "$PWD":/backup busybox \
+  tar czf /backup/waymark-$(date +%F).tar.gz -C /data .
+docker compose start waymark
+```
+
+This writes `waymark-YYYY-MM-DD.tar.gz` in the current folder; copy it somewhere off the server. While WayMark is stopped, browsers can't sync, and they catch up at their next check.
+
+Don't copy the database while WayMark is running: a copy taken mid-write can be inconsistent.
+
+### Restoring
+
+A restore replaces everything in the volume with the backup:
+
+```sh
+cd waymark/deploy
+docker compose stop waymark
+docker run --rm -v waymark-data:/data -v "$PWD":/backup busybox \
+  sh -c 'rm -rf /data/* && tar xzf /backup/waymark-2026-12-31.tar.gz -C /data && chown -R 65532:65532 /data'
+docker compose start waymark
+```
+
+**What your browsers do afterwards.** The restored bookmarks are an older version than the one your browsers last synced:
+- a browser with **no unsynced changes** replaces its bookmarks with the restored ones at its next check, **without asking**. Bookmarks added after the backup disappear from that browser too;
+- a browser **with unsynced changes** asks you to choose between its bookmarks and WayMark's, as when two browsers change at once.
+
+To keep a browser's newer bookmarks, export them from that browser's bookmark manager before restoring, or pause its extension (in the browser's extensions page) until you've decided.
+
+## Rolling back
+
+To go back to an earlier version of WayMark, back up first, then check out the earlier code and rebuild:
+
+```sh
+cd waymark
+git checkout <tag or commit>
+cd deploy
+docker compose up -d --build
+```
+
+WayMark only ever updates the database forward. Older versions ignore what they don't know about, with one important exception: versions from before Inbox-only device keys (database version 14) don't know about key access, so they would give **Inbox-only keys full access**. Before running such a version, revoke every Inbox-only key on each user's **Devices** page.
+
+## Without Compose or a tunnel
+
+### Plain `docker run`
+
+From the repository root:
 
 ```sh
 docker build -t waymark .
-```
-
-Run it with a named volume for the database:
-
-```sh
 docker volume create waymark-data
 docker run -d --name waymark --restart unless-stopped \
-  -e WAYMARK_ACCESS_TEAM_DOMAIN=myteam.cloudflareaccess.com \
-  -e WAYMARK_ACCESS_AUD=your-aud-tag \
-  -e WAYMARK_ADMIN_EMAIL=you@example.com \
+  --env-file deploy/waymark.env \
   -v waymark-data:/data \
   -p 127.0.0.1:8080:8080 \
   waymark
 ```
 
-Check that it started:
-
-```sh
-docker logs waymark
-# ... level=INFO msg="WayMark listening" addr=[::]:8080 mode=production
-```
-
-You can check the two route groups locally before Access is in front:
+This publishes WayMark only on the server's loopback address. Point a tunnel or reverse proxy on the same machine at `http://127.0.0.1:8080`. You can check both groups of routes locally:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/devices     # 401 (no Access token)
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/ext/me  # 401 (no device key)
 ```
 
-### Exposing it: use a Cloudflare Tunnel
+### Publishing a port instead of a tunnel
 
-Prefer a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) (`cloudflared`) over publishing a port to the internet. The tunnel connects outwards to Cloudflare, so the server has no open inbound port, and all traffic passes through Access. Point the tunnel's public host name at `http://waymark:8080` on a shared Docker network, and drop the `-p` option above.
+Prefer the tunnel. If you publish a port to the internet instead, WayMark still refuses web requests without a valid Access token. But the extension API (`/api/ext/*`) can then be reached without going through Cloudflare, protected only by device keys. Put the host name behind Cloudflare's proxy (the orange cloud in DNS), so Access still applies to the web app, and serve it over HTTPS.
 
-If you do publish a port, WayMark still rejects web requests without a valid Access token. But the extension API (`/api/ext/*`) would then be reachable without Cloudflare in front, protected only by device keys.
+### A bind mount instead of a volume
 
-## Backups and recovery
+The container runs as user 65532. If you mount a host folder at `/data` instead of using a named volume, make it writable for that user first:
 
-- **Users and locked-out admins:** see [operations.md](operations.md).
-- **The database** is the single file `/data/waymark.db` (plus `-wal` and `-shm` files while it is running). Scheduled backups are not part of this release yet.
+```sh
+sudo mkdir -p /srv/waymark && sudo chown 65532:65532 /srv/waymark
+```
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `waymark` exits at start with `... is required` | A setting is missing from `waymark.env`. Add it and run `docker compose up -d` |
+| It exits saying there's no enabled admin | Set `WAYMARK_ADMIN_EMAIL` to your email |
+| "No WayMark account exists" (403) after signing in | You signed in to Access with a different email from `WAYMARK_ADMIN_EMAIL`, or the person hasn't been added on **Users**. Emails are matched ignoring case |
+| Web pages show 503 | WayMark can't fetch Access's signing keys. Check `WAYMARK_ACCESS_TEAM_DOMAIN`, and that the server can reach `https://<team domain>/cdn-cgi/access/certs`. `docker compose logs waymark` shows the error |
+| Web pages show 401 | The Access token doesn't match. Check that `WAYMARK_ACCESS_AUD` is the tag of the **WayMark** application, not the extension API bypass application |
+| Cloudflare error 1033, or the tunnel shows **Down** | `cloudflared` isn't running, or the token is wrong: check `docker compose logs cloudflared` |
+| Cloudflare error 502 | The tunnel can't reach WayMark. Check that the public host name's service is `HTTP` `waymark:8080`, and that `docker compose ps` shows `waymark` running |
+| The extension says the key wasn't accepted, or gets an HTML page | `curl https://waymark.example.com/api/ext/me` should answer `{"error":"unauthorized"}`. If it shows a sign-in page, fix the `api/ext/*` bypass (step 2) |
+| Page titles never appear | `WAYMARK_FETCH` is `off`, or the server has no direct outbound access (see [fetching.md](fetching.md)) |
+
+For locked-out admins, managing users and storage use, see [operations.md](operations.md).

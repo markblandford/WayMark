@@ -19,3 +19,7 @@ extension/node_modules/
 extension/build/
 extension/dist/
 e2e/.data/
+
+# Deployment secrets (deploy/*.env.example are the templates)
+/deploy/waymark.env
+/deploy/tunnel.env

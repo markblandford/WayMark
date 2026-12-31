@@ -40,7 +40,7 @@ Requests identify themselves as `WayMark/1 (self-hosted bookmark manager)`.
 
 ## Turning it off
 
-Set `WAYMARK_FETCH=off` and restart (see [deploy.md](deploy.md#configuration)). The server then makes no requests to bookmarked sites:
+Set `WAYMARK_FETCH=off` and restart (see [deploy.md](deploy.md#settings)). The server then makes no requests to bookmarked sites:
 - pages keep only their bookmark titles;
 - untitled Inbox saves keep their address as title;
 - **Fetch again** is hidden.

@@ -62,7 +62,7 @@ The key is stored **in plain text inside the Shortcut**: iOS Shortcuts can't use
 ## Troubleshooting
 
 - **Save to WayMark isn't in the share sheet.** Check **Show in Share Sheet** is on, and that the Shortcut receives **URLs** and **Safari web pages**. In the share sheet, scroll to the end of the action list and select **Edit Actions** to add it to your favourites.
-- **"Could not connect to the server".** Check the address in **Get Contents of URL** starts with `https://` and ends with `/api/ext/inbox`. The extension API isn't behind Cloudflare Access, so no sign-in is needed; if it fails in Safari too, see [deploy.md](deploy.md#cloudflare-access) for the `api/ext/*` bypass.
+- **"Could not connect to the server".** Check the address in **Get Contents of URL** starts with `https://` and ends with `/api/ext/inbox`. The extension API isn't behind Cloudflare Access, so no sign-in is needed; if it fails in Safari too, see [deploy.md](deploy.md#2-set-up-cloudflare-access) for the `api/ext/*` bypass.
 - **Test the key** from a computer:
 
 ```sh

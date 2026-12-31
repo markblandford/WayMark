@@ -1,0 +1,32 @@
+# WayMark with a Cloudflare Tunnel (docs/deploy.md).
+#   cp waymark.env.example waymark.env   # then fill it in
+#   cp tunnel.env.example tunnel.env     # then paste the tunnel token
+#   docker compose up -d --build
+# No port is published: cloudflared connects out to Cloudflare, and the
+# tunnel's public host name points at http://waymark:8080 on this network.
+name: waymark
+
+services:
+  waymark:
+    build: ..
+    image: waymark:local
+    container_name: waymark
+    restart: unless-stopped
+    env_file: waymark.env
+    volumes:
+      - waymark-data:/data
+    stop_grace_period: 30s
+
+  cloudflared:
+    # Pin this to a release you've checked: https://github.com/cloudflare/cloudflared/releases
+    image: cloudflare/cloudflared:latest
+    container_name: waymark-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file: tunnel.env # TUNNEL_TOKEN only
+    depends_on:
+      - waymark
+
+volumes:
+  waymark-data:
+    name: waymark-data # the database; see "Backups" in docs/deploy.md
