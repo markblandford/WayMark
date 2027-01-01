@@ -59,6 +59,14 @@ func New(d Deps) (http.Handler, error) {
 		"labelHref": labelHref,
 		"preview":   notePreview,
 		"icon":      icon,
+		"count":     thousands,
+		// upperFirst capitalises a description for a heading.
+		"upperFirst": func(s string) string {
+			if s == "" {
+				return s
+			}
+			return strings.ToUpper(s[:1]) + s[1:]
+		},
 		// current reports whether a path is in a section: "/pages" matches
 		// "/pages" and "/pages/12" (the nav's "you are here" stripe).
 		"current": func(path, section string) bool {
@@ -113,6 +121,12 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("GET /history", s.history)
 	site.HandleFunc("GET /history/{version}", s.historyVersion)
 	site.HandleFunc("POST /history/{version}/restore", s.historyRestore)
+	site.HandleFunc("GET /history/versions/{version}/download", s.historyDownload)
+	site.HandleFunc("GET /history/snapshots/{id}/download", s.historySnapshotDownload)
+	site.HandleFunc("POST /history/file", s.historyFileUpload)
+	site.HandleFunc("GET /history/file/{id}", s.historyFilePreview)
+	site.HandleFunc("POST /history/file/{id}/restore", s.historyFileRestore)
+	site.HandleFunc("POST /history/file/{id}/cancel", s.historyFileCancel)
 	site.HandleFunc("GET /history/snapshots/{id}", s.historySnapshot)
 	site.HandleFunc("POST /history/snapshots/{id}/restore", s.historySnapshotRestore)
 

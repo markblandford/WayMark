@@ -113,6 +113,8 @@ func versionFrom(v tree.Version) string {
 	switch {
 	case v.RestoredFrom != 0 || v.RestoredFromSnapshot != 0:
 		return "a restore"
+	case v.RestoredFromFile != "":
+		return "a file"
 	case v.InboxVia == "web":
 		return "WayMark (Inbox)"
 	case v.InboxVia == "api":

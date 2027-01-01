@@ -58,8 +58,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 16 {
-		t.Errorf("user_version = %d, want 16", v)
+	if v != 17 {
+		t.Errorf("user_version = %d, want 17", v)
 	}
 }
 
@@ -351,5 +351,43 @@ func TestOpen_IncrementalVacuum(t *testing.T) {
 	d.QueryRow("PRAGMA freelist_count").Scan(&free)
 	if after >= before || free != 0 {
 		t.Errorf("pages %d -> %d, %d still free", before, after, free)
+	}
+}
+
+func TestMigrate_0017HistoryFiles(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 16)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't')`,
+		`INSERT INTO api_keys (id, user_id, name, hash, prefix, created_at) VALUES (1, 1, 'Laptop', x'01', 'wm_a', 't')`,
+		`INSERT INTO tree_versions (user_id, version, created_at, api_key_id, hash, bookmarks, folders, tree_gz, tag)
+			VALUES (1, 1, 't1', 1, x'aa', 5, 2, x'01', 'tag1')`,
+		`INSERT INTO tree_versions (user_id, version, created_at, inbox_via, hash, bookmarks, folders, tree_gz, tag, pruned_at)
+			VALUES (1, 2, 't2', 'web', x'bb', 6, 2, x'', 'tag2', 'p')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateTo(ctx, d, 17); err != nil {
+		t.Fatal(err)
+	}
+	var key, tag, pruned string
+	var bm int
+	if err := d.QueryRow(`SELECT COALESCE(api_key_id, ''), tag, bookmarks FROM tree_versions WHERE version = 1`).Scan(&key, &tag, &bm); err != nil || key != "1" || tag != "tag1" || bm != 5 {
+		t.Errorf("version 1: %q %q %d %v", key, tag, bm, err)
+	}
+	if err := d.QueryRow(`SELECT tag, pruned_at FROM tree_versions WHERE version = 2`).Scan(&tag, &pruned); err != nil || tag != "tag2" || pruned != "p" {
+		t.Errorf("version 2: %q %q %v", tag, pruned, err)
+	}
+	ins := `INSERT INTO tree_versions (user_id, version, created_at, restored_from_file, restored_from, hash, bookmarks, folders, tree_gz, tag) VALUES (1, ?, 't', 'version 42 from X', ?, x'cc', 1, 0, x'01', 't')`
+	if _, err := d.Exec(ins, 3, nil); err != nil {
+		t.Errorf("restored from a file refused: %v", err)
+	}
+	if _, err := d.Exec(ins, 4, 1); err == nil {
+		t.Error("two origins accepted")
+	}
+	if _, err := d.Exec(`INSERT INTO pending_restores (user_id, created_at, label, bookmarks, folders, tree_gz) VALUES (1, 't', 'l', 1, 0, x'01')`); err != nil {
+		t.Errorf("pending_restores: %v", err)
 	}
 }

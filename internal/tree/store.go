@@ -39,6 +39,9 @@ type Version struct {
 	// Set for restores of a snapshot, with the device that saved the snapshot.
 	RestoredFromSnapshot int64
 	SnapshotDevice       string
+	// Set for restores of an uploaded file: its description, such as
+	// "version 42 from Laptop Chrome, 3 Mar 2027".
+	RestoredFromFile string
 	// Set for Inbox saves: "api" (DeviceName is the device) or "web".
 	InboxVia  string
 	Bookmarks int
@@ -265,6 +268,7 @@ type origin struct {
 	keyID        int64    // pushed by this device key
 	fromVersion  int64    // restored from this version
 	fromSnapshot int64    // restored from this snapshot
+	fromFile     string   // restored from an uploaded file: its description
 	inbox        InboxVia // an Inbox save (keyID is set for InboxAPI)
 }
 
@@ -293,10 +297,10 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO tree_versions
-		   (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, inbox_via, hash, bookmarks, folders, tree_gz, tag)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, restored_from_file, inbox_via, hash, bookmarks, folders, tree_gz, tag)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		userID, next, s.now().UTC().Format(time.RFC3339),
-		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), orNullText(string(o.inbox)), h, bm, folders, gz, tag)
+		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), orNullText(o.fromFile), orNullText(string(o.inbox)), h, bm, folders, gz, tag)
 	if err != nil {
 		return 0, false, err
 	}
@@ -308,7 +312,7 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 }
 
 const versionCols = `SELECT v.version, v.created_at, COALESCE(k.name, ''), COALESCE(v.restored_from, 0),
-		        COALESCE(v.restored_from_snapshot, 0), COALESCE(sk.name, ''), COALESCE(v.inbox_via, ''), v.bookmarks, v.folders
+		        COALESCE(v.restored_from_snapshot, 0), COALESCE(sk.name, ''), COALESCE(v.restored_from_file, ''), COALESCE(v.inbox_via, ''), v.bookmarks, v.folders
 		 FROM tree_versions v
 		 LEFT JOIN api_keys k ON k.id = v.api_key_id
 		 LEFT JOIN tree_snapshots s ON s.id = v.restored_from_snapshot
@@ -318,7 +322,7 @@ func scanVersion(sc interface{ Scan(...any) error }) (Version, error) {
 	var v Version
 	var created string
 	if err := sc.Scan(&v.Number, &created, &v.DeviceName, &v.RestoredFrom,
-		&v.RestoredFromSnapshot, &v.SnapshotDevice, &v.InboxVia, &v.Bookmarks, &v.Folders); err != nil {
+		&v.RestoredFromSnapshot, &v.SnapshotDevice, &v.RestoredFromFile, &v.InboxVia, &v.Bookmarks, &v.Folders); err != nil {
 		return Version{}, err
 	}
 	v.CreatedAt, _ = time.Parse(time.RFC3339, created)

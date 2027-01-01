@@ -56,6 +56,32 @@ Snapshots appear in their own **Saved snapshots** section below the versions, ne
 
 A snapshot identical to your current version is never saved, because there would be nothing new in it.
 
+## Downloading and restoring from a file
+
+You can keep your own copy of any version or snapshot, and restore it later, even after WayMark has pruned it.
+
+**Download:** on **History**, select **Download** next to a version or a saved snapshot. Your browser saves a WayMark file, such as `waymark-version-42-2027-03-03.json`. It's a readable JSON file holding:
+- the bookmarks: every folder, bookmark and separator in the toolbar, menu, other and mobile folders, in order;
+- what it is: version or snapshot, its number, when it was saved, and from which device.
+
+It doesn't hold notes, tags or page captures; those belong to pages, and come back when the bookmarks do (a removed page keeps its note). Pruned versions can't be downloaded: their bookmarks are gone.
+
+**Restore from a file:**
+1. On **History**, under **Restore from a file**, choose the file and select **Check file**.
+2. WayMark checks it and shows what it holds, for example "Version 42 from Laptop Chrome, 3 Mar 2027" with "1,204 bookmarks in 30 folders", next to your current bookmarks. Nothing has changed yet.
+3. Select **Restore this file** to make its bookmarks a new version, or **Cancel**. An upload you don't confirm is discarded after an hour.
+
+History lists the new version as "restored from a file (version 42 from Laptop Chrome, 3 Mar 2027)". It's a restore like any other: your previous bookmarks stay in History, and your browsers follow it as described below. A file identical to your current bookmarks changes nothing.
+
+**Files WayMark refuses,** changing nothing:
+
+| Message | Why |
+|---|---|
+| This isn't a WayMark file… | It isn't a file downloaded from History. A browser's bookmarks file (`.html`) can be imported straight into a browser instead; WayMark then syncs it from there |
+| This file is from a newer version of WayMark. | Update WayMark first |
+| The file is larger than 10 MB. | The same limit as a sync |
+| A message naming a bookmark, such as `toolbar[0]: bookmark has no url` | The file was edited or damaged, and its bookmarks break the rules a sync must follow |
+
 ## What a restore does to your browsers
 
 A restore creates a new current version, and browsers that sync with WayMark pick it up:

@@ -215,6 +215,11 @@ func (p *Pruner) RunOnce(ctx context.Context) {
 			p.Logger.Error("history pruning failed", "user", u, "err", err)
 		}
 	}
+	if n, err := p.Store.ExpirePending(ctx, now()); err != nil {
+		p.Logger.Error("history pruning: expire uploads", "err", err)
+	} else if n > 0 {
+		p.Logger.Info("discarded unconfirmed file uploads", "count", n)
+	}
 	if versions+snapshots > 0 {
 		p.Logger.Info("pruned history", "versions", versions, "snapshots", snapshots)
 		if _, err := p.DB.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {

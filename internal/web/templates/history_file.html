@@ -1,0 +1,17 @@
+{{template "head" .}}
+<h1>Restore from a file</h1>
+{{with .Data.Pending}}
+<div class="card">
+  <h2>{{upperFirst .Label}}</h2>
+  <p>{{count .Bookmarks}} bookmark{{if ne .Bookmarks 1}}s{{end}} in {{count .Folders}} folder{{if ne .Folders 1}}s{{end}}</p>
+</div>
+{{end}}
+<p>Your current bookmarks: {{with .Data.Current}}version {{.Number}}, {{count .Bookmarks}} bookmark{{if ne .Bookmarks 1}}s{{end}} in {{count .Folders}} folder{{if ne .Folders 1}}s{{end}}.{{else}}none synced yet.{{end}}</p>
+<p>Restoring makes the file's bookmarks a new version. Your current bookmarks stay in History, so this can be undone. Browsers that sync with WayMark apply it at their next check; a browser with unsynced changes of its own asks which bookmarks to keep first.</p>
+<form method="post" action="/history/file/{{.Data.Pending.ID}}/restore" class="inline">
+  <button type="submit" class="primary">{{icon "history"}} Restore this file</button>
+</form>
+<form method="post" action="/history/file/{{.Data.Pending.ID}}/cancel" class="inline">
+  <button type="submit">Cancel</button>
+</form>
+{{template "foot" .}}
