@@ -1,15 +1,18 @@
 # WayMark with a Cloudflare Tunnel (docs/deploy.md).
-#   cp waymark.env.example waymark.env   # then fill it in
-#   cp tunnel.env.example tunnel.env     # then paste the tunnel token
-#   docker compose up -d --build
+# This file can live in any folder: it runs the image built from the
+# repository by build-image.sh, and never builds or downloads one itself.
+#   /path/to/waymark/deploy/build-image.sh   # build (and after each update)
+#   cp waymark.env.example waymark.env       # then fill it in
+#   cp tunnel.env.example tunnel.env         # then paste the tunnel token
+#   docker compose up -d
 # No port is published: cloudflared connects out to Cloudflare, and the
 # tunnel's public host name points at http://waymark:8080 on this network.
 name: waymark
 
 services:
   waymark:
-    build: ..
     image: waymark:local
+    pull_policy: never # built by build-image.sh; never looked for online
     container_name: waymark
     restart: unless-stopped
     env_file: waymark.env

@@ -37,10 +37,22 @@ On the server:
 
 ```sh
 git clone https://github.com/markblandford/WayMark.git waymark
-cd waymark/deploy
 ```
 
-The `deploy` folder holds `compose.yaml` and two settings templates. Run every `docker compose` command in this guide from this folder.
+The repository's `deploy` folder holds:
+- `build-image.sh`, which builds WayMark's Docker image from the repository;
+- `compose.yaml`, which runs that image and the tunnel;
+- two settings templates, `waymark.env.example` and `tunnel.env.example`.
+
+**Choose where WayMark runs from:** either the repository's `deploy` folder, or a folder of your own, such as `/srv/waymark`. A folder of your own keeps your settings apart from the code. Copy the three files into it:
+
+```sh
+mkdir -p /srv/waymark
+cp waymark/deploy/compose.yaml waymark/deploy/*.env.example /srv/waymark/
+cd /srv/waymark
+```
+
+Run every `docker compose` command in this guide from that folder, called **your run folder** below. `compose.yaml` works from anywhere: it never builds anything itself, it runs the image `build-image.sh` made.
 
 ## 2. Set up Cloudflare Access
 
@@ -80,7 +92,7 @@ The tunnel lets Cloudflare reach WayMark without your server accepting any inbou
 
 ## 4. Configure
 
-In the `deploy` folder, create the two settings files from their templates:
+In your run folder, create the two settings files from their templates:
 
 ```sh
 cp waymark.env.example waymark.env
@@ -103,15 +115,27 @@ Edit **`tunnel.env`** and paste the token from step 3:
 TUNNEL_TOKEN=eyJ...
 ```
 
-Git ignores both files. Keep them private: anyone with the tunnel token can run your tunnel. The settings are kept apart so that WayMark never sees the tunnel token, and `cloudflared` never sees WayMark's settings. Every setting is described in [Settings](#settings).
+In the repository's `deploy` folder Git ignores both files; in a run folder of your own, don't put them under Git. Keep them private: anyone with the tunnel token can run your tunnel. The settings are kept apart so that WayMark never sees the tunnel token, and `cloudflared` never sees WayMark's settings. Every setting is described in [Settings](#settings).
 
 ## 5. Start WayMark
 
+First build the image from the repository (a few minutes the first time). The script works from any folder:
+
 ```sh
-docker compose up -d --build
+~/waymark/deploy/build-image.sh       # use the path of your clone
+# ...
+# built waymark:local (also tagged waymark:34ff6a4)
 ```
 
-The first run builds the WayMark image from the repository, which takes a few minutes, and downloads `cloudflared`. Then check both containers:
+It tags the image `waymark:local`, which `compose.yaml` runs, and also with the code's commit, such as `waymark:34ff6a4`, which you can go back to later (see [Rolling back](#rolling-back)).
+
+Then, in your run folder, start WayMark and the tunnel. The first start downloads `cloudflared`:
+
+```sh
+docker compose up -d
+```
+
+Then check both containers:
 
 ```sh
 docker compose ps
@@ -151,7 +175,7 @@ Each browser profile and each phone gets its own key, so you can revoke one with
 
 ## Settings
 
-All settings are environment variables, set in `deploy/waymark.env`.
+All settings are environment variables, set in `waymark.env` in your run folder.
 
 | Variable | Required | Default | Example | Purpose |
 |---|---|---|---|---|
@@ -191,16 +215,23 @@ Without both steps, they can't sign in. See [operations.md](operations.md#managi
 ## Upgrading
 
 1. **Back up first** (see below).
-2. Get the new code and rebuild:
+2. Get the new code and build a new image:
 
    ```sh
-   cd waymark
-   git pull
-   cd deploy
-   docker compose up -d --build
+   git -C ~/waymark pull
+   ~/waymark/deploy/build-image.sh
    ```
 
-3. Check that `docker compose logs waymark` shows "WayMark listening".
+3. In your run folder, restart WayMark on the new image:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   Compose sees that `waymark:local` changed and recreates the container; the `waymark-data` volume is kept.
+4. Check that `docker compose logs waymark` shows "WayMark listening".
+
+If the repository's `compose.yaml` or settings templates change in an update (the release notes or `git log deploy/` say so), copy the changes into your run folder's files by hand; your own `waymark.env` and `tunnel.env` are never overwritten.
 
 WayMark updates its database automatically when it starts. The first start with history pruning also rewrites the database file once to let it shrink, which needs free disk space about the size of the file (see [operations.md](operations.md#tree-history-storage)). Your browsers' extensions are updated separately: rebuild and reload them (see [extension.md](extension.md#installing)).
 
@@ -215,7 +246,7 @@ Your backups are also your only long-term history: WayMark itself keeps bookmark
 Stop WayMark for a few seconds, so the copy is consistent, then archive the volume:
 
 ```sh
-cd waymark/deploy
+cd /srv/waymark               # your run folder
 docker compose stop waymark
 docker run --rm -v waymark-data:/data:ro -v "$PWD":/backup busybox \
   tar czf /backup/waymark-$(date +%F).tar.gz -C /data .
@@ -231,7 +262,7 @@ Don't copy the database while WayMark is running: a copy taken mid-write can be 
 A restore replaces everything in the volume with the backup:
 
 ```sh
-cd waymark/deploy
+cd /srv/waymark               # your run folder
 docker compose stop waymark
 docker run --rm -v waymark-data:/data -v "$PWD":/backup busybox \
   sh -c 'rm -rf /data/* && tar xzf /backup/waymark-2026-12-31.tar.gz -C /data && chown -R 65532:65532 /data'
@@ -248,14 +279,23 @@ This needs the extension from the same release as the server, or later: **update
 
 ## Rolling back
 
-To go back to an earlier version of WayMark, back up first, then check out the earlier code and rebuild:
+To go back to an earlier version of WayMark, back up first. If you built that version before, its image is still tagged with its commit: point `waymark:local` back at it and restart:
 
 ```sh
-cd waymark
-git checkout <tag or commit>
-cd deploy
-docker compose up -d --build
+docker images waymark                # lists waymark:local and the commit tags
+docker tag waymark:<commit> waymark:local
+docker compose up -d                 # in your run folder
 ```
+
+Otherwise check out the earlier code and build it:
+
+```sh
+git -C ~/waymark checkout <tag or commit>
+~/waymark/deploy/build-image.sh
+docker compose up -d                 # in your run folder
+```
+
+Old images take disk space; remove ones you no longer need with `docker rmi waymark:<commit>`.
 
 WayMark only ever updates the database forward. Older versions ignore what they don't know about, with one important exception: versions from before Inbox-only device keys (database version 14) don't know about key access, so they would give **Inbox-only keys full access**. Before running such a version, revoke every Inbox-only key on each user's **Devices** page.
 
@@ -265,16 +305,16 @@ Versions from before history pruning (database version 16) would list pruned ver
 
 ### Plain `docker run`
 
-From the repository root:
+Build the image, then run it, from your run folder:
 
 ```sh
-docker build -t waymark .
+~/waymark/deploy/build-image.sh
 docker volume create waymark-data
 docker run -d --name waymark --restart unless-stopped \
-  --env-file deploy/waymark.env \
+  --env-file waymark.env \
   -v waymark-data:/data \
   -p 127.0.0.1:8080:8080 \
-  waymark
+  waymark:local
 ```
 
 This publishes WayMark only on the server's loopback address. Point a tunnel or reverse proxy on the same machine at `http://127.0.0.1:8080`. You can check both groups of routes locally:
@@ -300,6 +340,7 @@ sudo mkdir -p /srv/waymark && sudo chown 65532:65532 /srv/waymark
 
 | Symptom | Likely cause and fix |
 |---|---|
+| `docker compose up` says "pull access denied" or "No such image: waymark:local" | The image hasn't been built on this server yet: run `build-image.sh` (step 5) |
 | `waymark` exits at start with `... is required` | A setting is missing from `waymark.env`. Add it and run `docker compose up -d` |
 | It exits saying there's no enabled admin | Set `WAYMARK_ADMIN_EMAIL` to your email |
 | "No WayMark account exists" (403) after signing in | You signed in to Access with a different email from `WAYMARK_ADMIN_EMAIL`, or the person hasn't been added on **Users**. Emails are matched ignoring case |
