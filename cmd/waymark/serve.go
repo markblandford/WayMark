@@ -64,6 +64,8 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	}
 
 	treeStore := tree.NewStore(d)
+	// History pruning (specs/tree-history): at startup, then hourly.
+	go (&tree.Pruner{Store: treeStore, DB: d, Logger: logger}).Run(ctx, time.Hour)
 	if err := treeStore.BackfillPages(ctx); err != nil {
 		return err
 	}

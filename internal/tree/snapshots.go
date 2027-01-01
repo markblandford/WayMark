@@ -76,7 +76,7 @@ func scanSnapshot(sc interface{ Scan(...any) error }) (Snapshot, error) {
 
 // Snapshots returns the user's snapshots, newest first.
 func (s *Store) Snapshots(ctx context.Context, userID int64) ([]Snapshot, error) {
-	rows, err := s.db.QueryContext(ctx, snapshotCols+` WHERE s.user_id = ? ORDER BY s.id DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, snapshotCols+` WHERE s.user_id = ? AND s.pruned_at IS NULL ORDER BY s.id DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -105,13 +105,17 @@ func (s *Store) SnapshotInfo(ctx context.Context, userID, id int64) (Snapshot, e
 // GetSnapshot returns the tree of one of the user's snapshots.
 func (s *Store) GetSnapshot(ctx context.Context, userID, id int64) (Roots, error) {
 	var gz []byte
+	var pruned bool
 	err := s.db.QueryRowContext(ctx,
-		`SELECT tree_gz FROM tree_snapshots WHERE user_id = ? AND id = ?`, userID, id).Scan(&gz)
+		`SELECT tree_gz, pruned_at IS NOT NULL FROM tree_snapshots WHERE user_id = ? AND id = ?`, userID, id).Scan(&gz, &pruned)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Roots{}, ErrNotFound
 	}
 	if err != nil {
 		return Roots{}, err
+	}
+	if pruned {
+		return Roots{}, ErrPruned
 	}
 	raw, err := gunzip(gz)
 	if err != nil {

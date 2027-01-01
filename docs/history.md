@@ -1,8 +1,22 @@
 # Bookmark history
 
-Every time a device syncs a **changed** bookmark tree, WayMark keeps it as a new numbered **version**. Nothing is ever overwritten, so if a browser wipes or scrambles your bookmarks, you can bring back an earlier version.
+Every time a device syncs a **changed** bookmark tree, WayMark keeps it as a new numbered **version**. A version is never changed, so if a browser wipes or scrambles your bookmarks, you can bring back an earlier version.
 
 A sync that changes nothing doesn't create a version.
+
+## How long history is kept
+
+WayMark keeps:
+- **every version** from the last 5 days;
+- **the last version of each day** for the 10 days before that;
+- **the last version of each month** for the year before that;
+- and always **at least your newest 10 versions**, however old, including your current bookmarks.
+
+**Saved snapshots** are kept for a year, and always at least the newest 10.
+
+Older versions and snapshots are **pruned**: their bookmarks are deleted and they disappear from History. Once anything has been pruned, History says so. Pruning runs when WayMark starts and then every hour, and can't be undone; anything older can only come back from a server backup (see [deploy.md](deploy.md#backups-and-restoring)). Days and months are counted in UTC.
+
+WayMark keeps a small record of each pruned version (its number, when it was made and by which device), so a browser that was offline for weeks still recognises where it left off and syncs normally.
 
 ## The History page
 

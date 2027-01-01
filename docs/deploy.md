@@ -202,11 +202,13 @@ Without both steps, they can't sign in. See [operations.md](operations.md#managi
 
 3. Check that `docker compose logs waymark` shows "WayMark listening".
 
-WayMark updates its database automatically when it starts. Your browsers' extensions are updated separately: rebuild and reload them (see [extension.md](extension.md#installing)).
+WayMark updates its database automatically when it starts. The first start with history pruning also rewrites the database file once to let it shrink, which needs free disk space about the size of the file (see [operations.md](operations.md#tree-history-storage)). Your browsers' extensions are updated separately: rebuild and reload them (see [extension.md](extension.md#installing)).
 
 ## Backups and restoring
 
 Everything WayMark stores is in the `waymark-data` volume: the database file `waymark.db`, plus `waymark.db-wal` and `waymark.db-shm` while it's running. Scheduled backups aren't built in yet, so back the volume up yourself.
+
+Your backups are also your only long-term history: WayMark itself keeps bookmark versions for at most a year, and fewer as they age (see [history.md](history.md#how-long-history-is-kept)). To be able to go back further, keep older backups.
 
 ### Backing up
 
@@ -256,6 +258,8 @@ docker compose up -d --build
 ```
 
 WayMark only ever updates the database forward. Older versions ignore what they don't know about, with one important exception: versions from before Inbox-only device keys (database version 14) don't know about key access, so they would give **Inbox-only keys full access**. Before running such a version, revoke every Inbox-only key on each user's **Devices** page.
+
+Versions from before history pruning (database version 16) would list pruned versions in History with no bookmarks, and fail to show or restore them. Nothing else is affected.
 
 ## Without Compose or a tunnel
 

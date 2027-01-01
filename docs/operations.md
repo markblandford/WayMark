@@ -87,11 +87,15 @@ If an admin account was disabled, `waymark user enable <email>` re-enables it.
 
 Every sync that **changes** a user's bookmarks stores a complete copy of their tree as a new version (see [history.md](history.md)). Syncs that change nothing store nothing. Versions are gzip-compressed inside the same SQLite file (`tree_versions` table), so they're included in any backup of `/data`.
 
-There is **no pruning yet**: every version is kept. As a guide, a tree of 5,000 bookmarks in 100 folders takes about **120 KB** per version. At 10 changed syncs a day, that's about **440 MB a year** for that user. Smaller trees or fewer changes scale down proportionally.
+Old versions are **pruned** on a fixed schedule (see [history.md](history.md#how-long-history-is-kept)): every version for 5 days, one a day for 10 more days, one a month for a year, and always at least the newest 10. As a guide, a tree of 5,000 bookmarks in 100 folders takes about **120 KB** per version, so even at 10 changed syncs a day a user keeps at most about 72 versions, roughly **9 MB**. A pruned version keeps only a record of under 200 bytes.
+
+Pruning runs at startup and then hourly, and the freed space is returned to the disk, so the database file shrinks. The server logs a line like `pruned history versions=312 snapshots=2` when it pruned anything.
+
+**The first start after upgrading to a version with pruning** converts the database to incremental vacuuming with one full `VACUUM`, logged as "converting the database to incremental vacuuming". It rewrites the file, so it takes a few seconds for a large database and needs free disk space about the size of the file. It happens once. The first pruning run straight after it can then free most of a long history at once.
 
 Pages (see [pages.md](pages.md)) take a few hundred bytes each plus their notes, so they're small next to the history. Captures are bigger: see below.
 
-Safety snapshots (see [history.md](history.md#saved-snapshots)) are stored the same way in `tree_snapshots`. Each takes about as much space as a version, but they're only saved just before a browser's bookmarks are replaced, which is rare.
+Safety snapshots (see [history.md](history.md#saved-snapshots)) are stored the same way in `tree_snapshots`. Each takes about as much space as a version, but they're only saved just before a browser's bookmarks are replaced, which is rare. They're kept for a year, and always the newest 10.
 
 To see how much space history uses per user, query a copy of the database. The container has no `sqlite3`, so copy the whole `/data` folder out first, which keeps the `-wal` file with it:
 

@@ -23,6 +23,7 @@ type historyData struct {
 	Restored       int64  // set after a restore created a version
 	RestoredFrom   int64
 	AlreadyCurrent bool
+	Pruned         bool // some versions or snapshots were pruned
 }
 
 func (s *server) history(w http.ResponseWriter, r *http.Request) {
@@ -37,8 +38,13 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	pruned, err := s.Tree.HasPruned(ctx, userID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	q := r.URL.Query()
-	d := historyData{Versions: versions, Snapshots: snapshots, AlreadyCurrent: q.Get("current") == "1"}
+	d := historyData{Versions: versions, Snapshots: snapshots, AlreadyCurrent: q.Get("current") == "1", Pruned: pruned}
 	d.Restored, _ = strconv.ParseInt(q.Get("restored"), 10, 64)
 	d.RestoredFrom, _ = strconv.ParseInt(q.Get("from"), 10, 64)
 	if id, err := strconv.ParseInt(q.Get("snapshot"), 10, 64); err == nil {
@@ -82,6 +88,10 @@ func (s *server) historyVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roots, err := s.Tree.Get(r.Context(), userID, n)
+	if errors.Is(err, tree.ErrPruned) {
+		s.pageError(w, r, http.StatusNotFound, "This version was pruned.")
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -100,6 +110,8 @@ func (s *server) historyRestore(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, tree.ErrNotFound):
 		s.pageError(w, r, http.StatusNotFound, "No such version.")
+	case errors.Is(err, tree.ErrPruned):
+		s.pageError(w, r, http.StatusNotFound, "This version was pruned.")
 	case err != nil:
 		s.serverError(w, r, err)
 	case !changed:
@@ -146,6 +158,10 @@ func (s *server) historySnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roots, err := s.Tree.GetSnapshot(r.Context(), userID, id)
+	if errors.Is(err, tree.ErrPruned) {
+		s.pageError(w, r, http.StatusNotFound, "This snapshot was pruned.")
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -164,6 +180,8 @@ func (s *server) historySnapshotRestore(w http.ResponseWriter, r *http.Request) 
 	switch {
 	case errors.Is(err, tree.ErrNotFound):
 		s.pageError(w, r, http.StatusNotFound, "No such snapshot.")
+	case errors.Is(err, tree.ErrPruned):
+		s.pageError(w, r, http.StatusNotFound, "This snapshot was pruned.")
 	case err != nil:
 		s.serverError(w, r, err)
 	case !changed:

@@ -7,6 +7,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"sort"
 	"strconv"
@@ -51,7 +52,41 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := incrementalVacuum(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
+}
+
+// incrementalVacuum makes sure the database uses incremental vacuuming, so
+// space freed by history pruning can be returned to the disk (PRAGMA
+// incremental_vacuum, run by tree.Pruner). Switching an existing database
+// needs one full VACUUM, which rewrites the file: it happens once, at the
+// first start after upgrading. A new, empty database switches instantly.
+func incrementalVacuum(ctx context.Context, db *sql.DB) error {
+	var mode int
+	if err := db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
+		return fmt.Errorf("read auto_vacuum: %w", err)
+	}
+	if mode == 2 {
+		return nil
+	}
+	slog.Info("converting the database to incremental vacuuming; this happens once and may take a few seconds")
+	// One connection for both statements: the mode only takes effect through
+	// a VACUUM on the same database.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA auto_vacuum = INCREMENTAL"); err != nil {
+		return fmt.Errorf("set auto_vacuum: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, "VACUUM"); err != nil {
+		return fmt.Errorf("vacuum (converting to incremental vacuuming): %w", err)
+	}
+	return nil
 }
 
 // Migrate applies every migration whose number is above PRAGMA user_version,

@@ -1,6 +1,7 @@
 {{template "head" .}}
 <h1>History</h1>
 <p>Every sync that changes your bookmarks is kept as a version. Restoring a version makes a copy of it the new current version, so a restore can be undone too.</p>
+{{if .Data.Pruned}}<p class="hint">Older versions are pruned. WayMark keeps every change from the last 5 days, the last version of each day for 10 days before that, and the last of each month for a year, and always at least your newest 10. Saved snapshots are kept for a year.</p>{{end}}
 
 {{with .Data.Restored}}<p class="notice" role="status">Restored {{if $.Data.SnapshotDevice}}the snapshot from {{$.Data.SnapshotDevice}}{{else}}version {{$.Data.RestoredFrom}}{{end}} as version {{.}}. Browsers that sync with WayMark apply it at their next check; a browser with unsynced changes of its own asks which bookmarks to keep first.</p>{{end}}
 {{if .Data.AlreadyCurrent}}<p class="notice" role="status">That version is already your current bookmarks; nothing changed.</p>{{end}}

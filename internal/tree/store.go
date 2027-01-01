@@ -185,14 +185,18 @@ func (s *Store) Current(ctx context.Context, userID int64) (int64, Roots, error)
 // Get returns one of the user's versions.
 func (s *Store) Get(ctx context.Context, userID, version int64) (Roots, error) {
 	var gz []byte
+	var pruned bool
 	err := s.db.QueryRowContext(ctx,
-		`SELECT tree_gz FROM tree_versions WHERE user_id = ? AND version = ?`,
-		userID, version).Scan(&gz)
+		`SELECT tree_gz, pruned_at IS NOT NULL FROM tree_versions WHERE user_id = ? AND version = ?`,
+		userID, version).Scan(&gz, &pruned)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Roots{}, ErrNotFound
 	}
 	if err != nil {
 		return Roots{}, err
+	}
+	if pruned {
+		return Roots{}, ErrPruned
 	}
 	raw, err := gunzip(gz)
 	if err != nil {
@@ -324,7 +328,7 @@ func scanVersion(sc interface{ Scan(...any) error }) (Version, error) {
 // List returns the user's versions, newest first.
 func (s *Store) List(ctx context.Context, userID int64) ([]Version, error) {
 	rows, err := s.db.QueryContext(ctx, versionCols+`
-		 WHERE v.user_id = ?
+		 WHERE v.user_id = ? AND v.pruned_at IS NULL
 		 ORDER BY v.version DESC`, userID)
 	if err != nil {
 		return nil, err

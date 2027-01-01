@@ -58,8 +58,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 15 {
-		t.Errorf("user_version = %d, want 15", v)
+	if v != 16 {
+		t.Errorf("user_version = %d, want 16", v)
 	}
 }
 
@@ -300,5 +300,56 @@ func TestMigrate_0015VersionTags(t *testing.T) {
 	}
 	if len(seen) != 3 {
 		t.Errorf("%d tags", len(seen))
+	}
+}
+
+func TestMigrate_0016Pruned(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 15)
+	if err := migrateTo(ctx, d, 16); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"tree_versions", "tree_snapshots"} {
+		var n int
+		if err := d.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = 'pruned_at'`, table).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s.pruned_at: %d %v", table, n, err)
+		}
+	}
+}
+
+func TestOpen_IncrementalVacuum(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "w.db")
+	// An existing database made without incremental vacuuming.
+	plain, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plain.Exec(`CREATE TABLE junk (b BLOB); INSERT INTO junk VALUES (randomblob(100000))`); err != nil {
+		t.Fatal(err)
+	}
+	plain.Close()
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var mode int
+	if err := d.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 2 {
+		t.Fatalf("auto_vacuum = %d, %v; want 2 (incremental)", mode, err)
+	}
+	// Freed pages go back to the disk on incremental_vacuum.
+	var before, after, free int
+	d.QueryRow("PRAGMA page_count").Scan(&before)
+	if _, err := d.Exec(`DELETE FROM junk`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`PRAGMA incremental_vacuum`); err != nil {
+		t.Fatal(err)
+	}
+	d.QueryRow("PRAGMA page_count").Scan(&after)
+	d.QueryRow("PRAGMA freelist_count").Scan(&free)
+	if after >= before || free != 0 {
+		t.Errorf("pages %d -> %d, %d still free", before, after, free)
 	}
 }
