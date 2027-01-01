@@ -1,6 +1,6 @@
 // Carries out a plan in small batches, yielding to the browser between them,
 // then checks that the result equals the target.
-import { canonical } from './canonical.ts';
+import { canonicalKeyed, firstDifference } from './canonical.ts';
 import { mapTree, type Mapped } from './map.ts';
 import { plan, type Op, type Ref } from './plan.ts';
 import type { NativeNode, Roots } from './tree.ts';
@@ -24,7 +24,14 @@ export type ApplyDeps = {
   batchSize?: number;
 };
 
-export type ApplyResult = { ok: boolean; mapped: Mapped; menuFolderId?: string; operations: number };
+export type ApplyResult = {
+  ok: boolean;
+  mapped: Mapped;
+  menuFolderId?: string;
+  operations: number;
+  /** When not ok: the first bookmark or folder that differs, for the message. */
+  differs?: { path: string; title: string };
+};
 
 const defaultYield = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -67,5 +74,9 @@ export async function applyTree(target: Roots, d: ApplyDeps, opts: { menuFolderI
   const refs = await execute(p.ops, d);
   const menuFolderId = p.menu ? ('id' in p.menu ? p.menu.id : refs.get(p.menu.ref)) : undefined;
   const mapped = mapTree(await d.read(), { ...(menuFolderId && { menuFolderId }) });
-  return { ok: canonical(mapped.roots) === canonical(target), mapped, operations: p.ops.length, ...(menuFolderId && { menuFolderId }) };
+  // Compared by address key: the browser may have stored its own spelling of
+  // an address (specs/bookmark-sync).
+  const ok = canonicalKeyed(mapped.roots) === canonicalKeyed(target);
+  const differs = ok ? undefined : firstDifference(mapped.roots, target);
+  return { ok, mapped, operations: p.ops.length, ...(menuFolderId && { menuFolderId }), ...(differs && { differs }) };
 }

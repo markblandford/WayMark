@@ -389,3 +389,87 @@ test('an install that stored only a number still asks when the number goes backw
   assert.equal(next.reason, 'reset');
   assert.equal(await localTree(b), canonical(tree('Go', 'Rust', 'Zig')));
 });
+
+// ---- addresses a browser rewrites (specs/bookmark-sync) ---------------------
+
+/** A tree as Firefox might have saved it: spellings Chromium rewrites. */
+function firefoxSpellings(extra: string[] = []): Roots {
+  const r = empty();
+  r.toolbar = [folder('Work', [
+    { type: 'bookmark', title: 'Example', url: 'https://Example.com' },
+    { type: 'bookmark', title: 'Spaced', url: 'https://example.com/a b' },
+    { type: 'bookmark', title: 'Config', url: 'about:config' },
+    ...extra.map((t) => bm(t)),
+  ])];
+  return r;
+}
+
+test('the first sync in Chromium of bookmarks saved in Firefox completes', async () => {
+  const server = new FakeServer();
+  server.pushFromElsewhere(firefoxSpellings());
+  const { b } = await seed('chromium', empty());
+  const asked = await runSync(deps(b, server), { status: 'ok' }, 'sync-now');
+  // An empty browser: the first sync asks, then the user chooses WayMark's.
+  const done = asked.status === 'choice' ? await runSync(deps(b, server), asked, 'choose-waymark') : asked;
+  assert.equal(done.status, 'ok', done.message);
+  assert.equal(done.synced?.version, 1);
+});
+
+/** A Chromium browser that has synced Firefox's spellings (first sync done). */
+async function chromiumSyncedFromFirefox() {
+  const server = new FakeServer();
+  server.pushFromElsewhere(firefoxSpellings());
+  const { b } = await seed('chromium', empty());
+  let state = await runSync(deps(b, server), { status: 'ok' }, 'sync-now');
+  state = await runSync(deps(b, server), state, 'choose-waymark');
+  assert.equal(state.status, 'ok', state.message);
+  return { server, b, state };
+}
+
+test('after syncing Firefox spellings in Chromium, the next check changes and sends nothing', async () => {
+  const { server, b, state } = await chromiumSyncedFromFirefox();
+  b.calls = [];
+  server.calls = [];
+  const next = await runSync(deps(b, server), state, 'sync-now');
+  assert.equal(next.status, 'ok');
+  assert.deepEqual(b.calls, [], 'no bookmark writes');
+  assert.ok(!server.calls.some((c) => c.startsWith('push')), `no push: ${server.calls}`);
+  assert.equal(server.current, 1);
+});
+
+test("a change in Chromium is sent with WayMark's spellings of the other addresses", async () => {
+  const { server, b, state } = await chromiumSyncedFromFirefox();
+  const work = (await b.getTree())[0]!.children![0]!.children![0]!; // Bookmarks bar › Work
+  await b.create({ parentId: work.id, title: 'New', url: 'https://new.example/' });
+  const next = await runSync(deps(b, server), state, 'change');
+  assert.equal(next.status, 'ok', next.message);
+  assert.equal(server.current, 2);
+  assert.equal(canonical(server.versions[1]!), canonical(firefoxSpellings(['New'])).replace('https://New.example/', 'https://new.example/'));
+  const urls = JSON.stringify(server.versions[1]);
+  for (const u of ['https://Example.com', 'https://example.com/a b', 'about:config']) assert.ok(urls.includes(JSON.stringify(u)), `${u} kept`);
+  assert.ok(!urls.includes('chrome://config'), 'no chrome:// address reached WayMark');
+});
+
+test('an address the user changed in Chromium is sent as changed', async () => {
+  const { server, b, state } = await chromiumSyncedFromFirefox();
+  const work = (await b.getTree())[0]!.children![0]!.children![0]!;
+  const example = work.children!.find((n) => n.title === 'Example')!;
+  await b.update(example.id, { url: 'https://example.org/' });
+  await runSync(deps(b, server), state, 'change');
+  const urls = JSON.stringify(server.versions[1]);
+  assert.ok(urls.includes('"https://example.org/"'), 'the new address');
+  assert.ok(!urls.includes('"https://Example.com"'), 'not the old one');
+  assert.ok(urls.includes('"about:config"'), 'the others keep their spelling');
+});
+
+test('a failed apply says which bookmark differs', async () => {
+  const server = new FakeServer();
+  server.pushFromElsewhere(firefoxSpellings());
+  const { b } = await seed('chromium', empty());
+  const d = deps(b, server);
+  d.applyTree = async () => ({ ok: false, mapped: mapTree(await b.getTree()), operations: 0, differs: { path: 'Toolbar › Work', title: 'Go blog' } });
+  const asked = await runSync(d, { status: 'ok' }, 'sync-now');
+  const failed = await runSync(d, asked, 'choose-waymark');
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.message, "Sync didn't complete: 'Go blog' in Toolbar › Work isn't as WayMark has it. It will try again at the next check.");
+});

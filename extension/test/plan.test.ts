@@ -127,3 +127,17 @@ test('menu and separators become stand-ins in Chromium and the menu folder is re
   assert.equal(other2.children!.length, 0);
   assert.equal(canonical(mapTree(await b.getTree()).roots), canonical(t2));
 });
+
+test("Chromium's own spelling of an address is no change, now or later", async () => {
+  const t = empty();
+  t.toolbar = [folder('Work', [bm('Example', 'https://Example.com'), bm('Spaced', 'https://example.com/a b'), bm('Config', 'about:config')])];
+  const { b } = await seed('chromium', empty());
+  const first = await applyTree(t, deps(b));
+  assert.equal(first.ok, true, 'applied, allowing for the rewrites');
+  // The browser now holds its own spellings; planning again changes nothing.
+  assert.deepEqual(plan(await b.getTree(), t).ops, []);
+  b.calls = [];
+  const again = await applyTree(t, deps(b));
+  assert.equal(again.ok, true);
+  assert.deepEqual(b.calls, [], 'no updates to "correct" the spelling');
+});

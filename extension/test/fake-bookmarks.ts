@@ -5,6 +5,7 @@
 // Index rule (Chromium and Firefox): when moving within the same parent, the
 // target index is interpreted against the list *before* the item is removed.
 import type { NativeNode } from '../src/tree.ts';
+import { urlKey } from '../src/urlkey.ts';
 
 type Item = { id: string; title: string; url?: string; type?: 'bookmark' | 'folder' | 'separator'; dateAdded: number; children?: Item[] };
 
@@ -19,8 +20,13 @@ export class FakeBookmarks {
   readonly layout: Layout;
   calls: string[] = []; // a log of write calls, for minimality checks
 
-  constructor(layout: Layout) {
+  /** Chromium rewrites addresses when it stores them (measured; see
+   *  test/urlkey.test.ts), so its fake does too, unless a test asks not to. */
+  private readonly rewrite: (u: string) => string;
+
+  constructor(layout: Layout, opts: { rewriteUrls?: boolean } = {}) {
     this.layout = layout;
+    this.rewrite = (opts.rewriteUrls ?? layout === 'chromium') ? urlKey : (u) => u;
     const ff = layout === 'firefox';
     const folder = (id: string, title: string): Item => ({ id, title, dateAdded: this.clock, children: [], ...(ff && { type: 'folder' as const }) });
     this.root = folder(ff ? 'root________' : '0', '');
@@ -63,7 +69,7 @@ export class FakeBookmarks {
     const kind = d.type === 'separator' ? 'separator' : d.url !== undefined ? 'bookmark' : 'folder';
     const it: Item = {
       id: String(this.next++), title: kind === 'separator' ? '' : (d.title ?? ''), dateAdded: ++this.clock,
-      ...(kind === 'bookmark' && { url: d.url }),
+      ...(kind === 'bookmark' && { url: this.rewrite(d.url!) }),
       ...(kind === 'separator' && { url: 'data:' }),
       ...(kind === 'folder' && { children: [] }),
       ...(ff && { type: kind }),
@@ -78,7 +84,7 @@ export class FakeBookmarks {
     if (this.isRoot(id)) throw new Error('cannot modify a root');
     const it = this.get(id);
     if (changes.title !== undefined) it.title = changes.title;
-    if (changes.url !== undefined) it.url = changes.url;
+    if (changes.url !== undefined) it.url = this.rewrite(changes.url);
   }
 
   async move(id: string, dest: { parentId: string; index?: number }) {

@@ -14,6 +14,10 @@
 //    out of it.
 import { findMenuFolder, mapTree, MENU_TITLE, SEPARATOR_TITLE, SEPARATOR_URL, type Kind } from './map.ts';
 import type { NativeNode, Node, RootName, Roots } from './tree.ts';
+import { urlKey } from './urlkey.ts';
+
+/** Two spellings of one address (a browser rewrites addresses it stores). */
+const sameUrl = (a: string | undefined, b: string | undefined) => a === b || (a !== undefined && b !== undefined && urlKey(a) === urlKey(b));
 
 export type Ref = { id: string } | { ref: number };
 
@@ -80,7 +84,7 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
   function pickInFolder(t: T, ls: L[]): L | undefined {
     const free = ls.filter((l) => !claimed.has(l.id) && l.kind === t.kind);
     if (t.isMenu) return menuLocal && !claimed.has(menuLocal.id) ? menuLocal : undefined;
-    if (t.kind === 'bookmark') return free.find((l) => l.url === t.url && l.title === t.title) ?? free.find((l) => l.url === t.url);
+    if (t.kind === 'bookmark') return free.find((l) => sameUrl(l.url, t.url) && l.title === t.title) ?? free.find((l) => sameUrl(l.url, t.url));
     if (t.kind === 'folder') return free.find((l) => l !== menuLocal && l.title === t.title);
     return free[0]; // separator
   }
@@ -103,7 +107,7 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
     walkT(p.t, (t) => {
       if (t.kind !== 'bookmark' || assigned.has(t)) return;
       const free = pool.filter((l) => !claimed.has(l.id));
-      const l = free.find((x) => x.url === t.url && x.title === t.title) ?? free.find((x) => x.url === t.url);
+      const l = free.find((x) => sameUrl(x.url, t.url) && x.title === t.title) ?? free.find((x) => sameUrl(x.url, t.url));
       if (l) claim(t, l);
     });
   }
@@ -163,7 +167,9 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
         }
         last = l.id;
         const wantTitle = t.isMenu ? MENU_TITLE : t.title;
-        if (t.kind === 'bookmark' && (l.title !== t.title || l.url !== t.url)) {
+        // The browser's own spelling of the same address is no change
+        // (it would store the same rewrite again: specs/bookmark-sync).
+        if (t.kind === 'bookmark' && (l.title !== t.title || !sameUrl(l.url, t.url))) {
           ops.push({ op: 'update', id: l.id, title: t.title, url: t.url });
         } else if (t.kind === 'folder' && l.title !== wantTitle) {
           ops.push({ op: 'update', id: l.id, title: wantTitle });

@@ -464,3 +464,26 @@ test('after a restore in History, "Sync this browser now" brings it to this brow
   await popup.getByRole('button', { name: "Use WayMark's bookmarks" }).click();
   await expect(popup.locator('#status-headline')).toHaveText('Up to date');
 });
+
+test("addresses Chromium rewrites sync, and WayMark keeps Firefox's spellings", async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  // Another device (Firefox) saved addresses in spellings Chromium rewrites.
+  const spelled = ['https://Example.com/Path', 'https://example.com/a b', 'about:config'];
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({
+    type: 'folder', title: 'Firefox spellings',
+    children: spelled.map((url, i) => ({ type: 'bookmark', title: `Spelled ${i}`, url })),
+  }));
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const stored = (await bookmarks(sw)).filter((b) => b.title.startsWith('Spelled ')).map((b) => b.url);
+  expect(stored).toEqual(['https://example.com/Path', 'https://example.com/a%20b', 'chrome://config/']);
+
+  // A change in Chromium is sent with Firefox's spellings intact.
+  await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Added in Chromium', url: 'https://added-in-chromium.example/' }));
+  await syncNow(popup, extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const tree = JSON.stringify((await serverTree(page)).roots);
+  expect(tree).toContain('Added in Chromium');
+  for (const url of spelled) expect(tree).toContain(JSON.stringify(url));
+  expect(tree).not.toContain('chrome://config');
+});

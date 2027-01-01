@@ -117,6 +117,18 @@ Both turn back into the real menu and separators when synced, so nothing is lost
 
 Any other top-level folder, such as Chrome's company-managed bookmarks, isn't synced, and the status says so.
 
+### How addresses are spelled
+
+Browsers tidy a bookmark's address when they save it. Chromium does more of this than Firefox:
+- it lowercases the host, and adds `/` to a bare domain (`https://Example.com` becomes `https://example.com/`);
+- it drops default ports (`:443`) and percent-encodes spaces (`a b` becomes `a%20b`);
+- it converts non-ASCII host names to their ASCII form (`bücher.example` becomes `xn--bcher-kva.example`);
+- it stores `about:` pages as `chrome://` pages (`about:config` becomes `chrome://config/`). `about:blank` is kept.
+
+WayMark treats these as the **same address**, so they never count as a change, and it **keeps its own spelling**: the one the address was first saved with, for example in Firefox. When you change something in Chromium, the other addresses go back to WayMark as they were, so Firefox never receives Chromium's rewrites. An address you actually change is sent as you typed it.
+
+Firefox-only addresses such as `about:config` don't open in Chromium (Chromium shows them as `chrome://config/`), but they stay correct in WayMark and in Firefox.
+
 ### The WayMark Inbox folder
 
 Bookmarks saved from WayMark's **Add bookmark** page, or from a phone through the API, arrive in a **WayMark Inbox** folder at the start of the Toolbar. It's an ordinary folder: file its items wherever you like, or move the whole folder to another top-level location. See [inbox.md](inbox.md).

@@ -7,6 +7,7 @@ import type { ApplyResult } from './apply.ts';
 import { treeHash } from './canonical.ts';
 import { mapTree, type Mapped } from './map.ts';
 import type { NativeNode, Roots } from './tree.ts';
+import { restoreUrlForms, urlForms } from './urlkey.ts';
 
 export type Status = 'unconfigured' | 'ok' | 'choice' | 'key-rejected' | 'error';
 /** Why a choice is waiting. 'reset': WayMark's history no longer has the
@@ -28,6 +29,9 @@ export type State = {
   folders?: number;
   warnings?: string[];
   running?: boolean;
+  /** WayMark's spellings of addresses this browser stores differently (key ->
+   *  spelling; see urlkey.ts), so they're sent back as WayMark has them. */
+  urlForms?: Record<string, string>;
   /** Chromium: the "Bookmarks Menu" stand-in folder WayMark created. */
   menuFolderId?: string;
 };
@@ -66,7 +70,10 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
   if (choosing && state.status !== 'choice') return state;
   if (!choosing && (state.status === 'choice' || state.status === 'key-rejected')) return state;
 
-  const local = mapTree(await d.readTree(), { ...(state.menuFolderId && { menuFolderId: state.menuFolderId }) });
+  // The browser's tree, with its own spellings of WayMark's addresses turned
+  // back into WayMark's (specs/bookmark-sync): hashes and pushes use these.
+  const read = mapTree(await d.readTree(), { ...(state.menuFolderId && { menuFolderId: state.menuFolderId }) });
+  const local: Mapped = { ...read, roots: restoreUrlForms(read.roots, state.urlForms) };
   const lh = await treeHash(local.roots);
 
   const record = async (version: number, m: Mapped, tag: string | undefined, menuFolderId = state.menuFolderId): Promise<State> => ({
@@ -78,6 +85,9 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
     folders: m.folders,
     warnings: m.warnings,
     ...(menuFolderId && { menuFolderId }),
+    // Remember WayMark's spellings of addresses the browser rewrites; only
+    // those in this tree, so the map stays small.
+    ...(Object.keys(urlForms(m.roots)).length > 0 && { urlForms: urlForms(m.roots) }),
   });
   const ask = (reason: Reason): State => ({ ...state, status: 'choice', reason, message: undefined });
   const fail = (r: Result<never>, keep: State = state): State =>
@@ -87,9 +97,12 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
   async function apply(version: number, roots: Roots, tag: string | undefined): Promise<State> {
     const res = await d.applyTree(roots, state.menuFolderId);
     if (!res.ok) {
-      return { ...state, status: 'error', message: "Sync didn't complete: bookmarks changed while WayMark was updating them. It will try again at the next check." };
+      const what = res.differs ? `'${res.differs.title}' in ${res.differs.path} isn't as WayMark has it` : 'bookmarks changed while WayMark was updating them';
+      return { ...state, status: 'error', message: `Sync didn't complete: ${what}. It will try again at the next check.` };
     }
-    return record(version, res.mapped, tag, res.menuFolderId);
+    // Recorded in WayMark's spellings: the browser's copy differs only in how
+    // it stores some addresses.
+    return record(version, { ...res.mapped, roots: restoreUrlForms(res.mapped.roots, urlForms(roots)) }, tag, res.menuFolderId);
   }
 
   async function push(base: number | undefined, retried: boolean, baseTag?: string): Promise<State> {
