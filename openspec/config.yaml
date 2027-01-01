@@ -32,6 +32,9 @@ context: |
     UTC day for 10 more, newest per month for a year, always the newest 10 and the current one; snapshots a year
     and the newest 10. Pruning empties tree_gz and sets pruned_at but never deletes the row (Known and snapshot
     references rely on it). Code reading a tree must handle ErrPruned.
+  - Users can download a version or snapshot as a WayMark file ("waymark": 1, the tree plus what it is) and restore
+    one after a preview (history-files). Files hold bookmarks only, never notes, tags or captures. A restored file
+    is a version with origin restored_from_file; uploads wait in pending_restores for at most an hour.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
   - A version is identified by its number and a random tag (restore-safe-sync): the ETag is "N.tag", pushes send
