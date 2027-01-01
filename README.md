@@ -86,3 +86,12 @@ The browser extension isn't in the browser stores yet: you build it from this re
 * [Firefox checklist](docs/extension-firefox-checklist.md): manual extension checks in Firefox, run for every extension change
 
 WayMark is written in Go (server) and TypeScript (extension), and built using spec-driven development with [OpenSpec](https://github.com/Fission-AI/openspec): the specs in `openspec/specs/` describe how it behaves.
+
+## Licence
+
+WayMark is released under the [MIT licence](LICENSE).
+
+It includes third-party code under its own licences:
+- [Open Props](https://open-props.style) design tokens (`internal/web/static/open-props.css`), MIT;
+- [Lucide](https://lucide.dev) icons (`internal/web/static/icons.svg`), ISC;
+- Mozilla's [Readability](https://github.com/mozilla/readability), bundled into the browser extension with its licence (`vendor/Readability.LICENSE.md`), Apache-2.0.

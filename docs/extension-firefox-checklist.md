@@ -20,7 +20,7 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
    npm run run:firefox
    ```
 
-   `run:firefox` opens a fresh, temporary Firefox profile with WayMark installed. The lint must report **0 errors**. Five warnings are expected:
+   `run:firefox` opens a fresh, temporary Firefox profile with WayMark installed (checking a published release instead? Install its signed `.xpi` in a fresh profile; see [extension.md](extension.md#installing)). The lint must report **0 errors**. Five warnings are expected:
 - three "UNSUPPORTED_API" (`onChildrenReordered`, `onImportBegan`, `onImportEnded`): Chromium-only events that the extension skips in Firefox;
 - two "UNSAFE_VAR_ASSIGNMENT" in `vendor/Readability.js`: Mozilla's Readability rebuilds a *copy* of the page to find its main text, never the page itself.
 

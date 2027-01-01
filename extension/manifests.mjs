@@ -8,7 +8,13 @@ export function manifests(base, { e2e = false } = {}) {
       background: { scripts: ['background.js'], type: 'module' },
       browser_specific_settings: {
         gecko: {
-          id: 'waymark@waymark.invalid', // placeholder until the add-on is signed
+          // Permanent: Mozilla signs every version under this ID, and Firefox
+          // matches updates to the installed add-on by it (docs/development.md,
+          // "Releasing the extension"). Never change it.
+          id: 'waymark@blandford.dev',
+          // Self-distributed updates: always the latest GitHub release's file
+          // (extension/release.mjs writes it; .github/workflows/extension-release.yml).
+          update_url: 'https://github.com/markblandford/WayMark/releases/latest/download/updates.json',
           strict_min_version: '142.0',
           // Bookmarks are synced to the user's server; typed address-bar
           // searches (the "wm" keyword) are sent to it too.

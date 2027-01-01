@@ -106,6 +106,38 @@ To try the build in a browser:
 For a manual run against a local server, start a dev build of the server first (see above). Then use `http://127.0.0.1:8080` as the server URL in the extension's options.
 
 
+## Releasing the extension
+
+Extension releases are built, signed and published by GitHub Actions (`.github/workflows/extension-release.yml`) when a tag `ext-vX.Y.Z` is pushed. The Firefox add-on is signed by Mozilla as **unlisted** (for self-distribution, never listed publicly), under the permanent ID `waymark@blandford.dev`. Each release carries:
+
+| File | What |
+|---|---|
+| `waymark-firefox-X.Y.Z.xpi` | The signed Firefox add-on |
+| `updates.json` | What installed copies check for updates (the manifest's `update_url` points at the latest release's copy) |
+| `waymark-chromium-X.Y.Z.zip` | The Chromium build, for Load unpacked |
+
+**One-time setup:**
+1. The repository must be **public**, so Firefox can download updates without signing in.
+2. On [addons.mozilla.org](https://addons.mozilla.org/developers/addon/api/key/), under **Developer Hub → Manage API Keys**, generate a key. Add its **JWT issuer** and **JWT secret** to the repository as Actions secrets named `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (**Settings → Secrets and variables → Actions**).
+
+**To release:**
+1. Set the new version in `extension/manifest.json` (`"version"`). Mozilla signs each version only once, so every release needs a higher number.
+2. Run everything locally, including the Playwright suite, which CI doesn't run: `go test ./...`, the extension's `npm run typecheck`, `npm test` and `npm run lint:firefox`, and the e2e tests (see above).
+3. Commit, then tag and push:
+
+   ```sh
+   git tag ext-v0.2.0
+   git push origin ext-v0.2.0
+   ```
+
+4. Watch the **Extension release** workflow in the repository's **Actions** tab. It stops without publishing if the tag doesn't match the manifest version (`node release.mjs check` says which), or if any check fails.
+
+**If signing times out:** Mozilla's automatic review usually takes minutes; the workflow waits up to 15. If it fails there, re-run the workflow later: `web-ext sign` picks up the version once Mozilla has signed it.
+
+**Only extension releases are GitHub releases.** Installed add-ons follow "the latest release". If other kinds of release are ever published on GitHub, make them pre-releases, or move `update_url` to a fixed address first.
+
+To package locally without signing (to look at the files): `npm run build && npm run package` in `extension/`, which writes the Chromium zip and an unsigned Firefox zip to `extension/artifacts/`.
+
 ## Look and feel
 
 WayMark's web app, popup and options page share one look, built on [Open Props](https://open-props.style) design tokens, with WCAG 2.2 AA contrast in light and dark.

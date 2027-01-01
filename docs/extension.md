@@ -8,7 +8,21 @@ The WayMark extension keeps a browser's bookmarks **in sync** with your WayMark 
 
 ## Installing
 
-The extension isn't in the browser stores yet. Build it first (see [development.md](development.md#browser-extension)):
+WayMark's extension isn't listed in the browser stores. Each release is published on the project's [GitHub releases page](https://github.com/markblandford/WayMark/releases) instead.
+
+**Firefox (version 142 or later, including Developer Edition):**
+1. On the releases page, open the newest **WayMark extension** release and select `waymark-firefox-X.Y.Z.xpi`.
+2. Firefox asks whether to add WayMark: select **Add**.
+
+The add-on is signed by Mozilla but not listed on Mozilla's add-ons site. It stays installed across restarts, and **updates itself**: Firefox checks for a new release about once a day. To check straight away, open **Add-ons and themes**, select the gear icon, then **Check for Updates**.
+
+**Chrome, Edge, Brave, Vivaldi:**
+1. Download `waymark-chromium-X.Y.Z.zip` from the newest release and unzip it into a folder you'll keep.
+2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose that folder.
+
+It stays installed across restarts. Chromium doesn't update it: for a new release, unzip it over the same folder and select the reload icon on WayMark's card.
+
+**Building it yourself** (for changes that aren't released yet; see [development.md](development.md#browser-extension)):
 
 ```sh
 cd extension
@@ -16,9 +30,14 @@ npm ci
 npm run build
 ```
 
-**Chromium (Chrome, Edge, Brave, Vivaldi):** open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose `extension/dist/chromium`. It stays installed across restarts.
+Then load `extension/dist/chromium` in Chromium as above, or in Firefox open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and choose `extension/dist/firefox/manifest.json`. A temporary add-on is removed when Firefox restarts.
 
-**Firefox:** release versions of Firefox only accept unsigned extensions as **temporary** add-ons, which are removed when Firefox restarts. Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and choose `extension/dist/firefox/manifest.json`. For permanent use, sync from Chromium browsers for now, or use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false`.
+### Moving from a temporary add-on to a release
+
+The signed add-on has its own permanent ID, so Firefox treats it as a different add-on from a temporary one you loaded before, with empty settings. On each machine:
+1. Install the signed add-on from a release, as above.
+2. Set it up in its options (see below): your server address, and a new device key from the **Devices** page. Its first sync finds that this browser's bookmarks already match WayMark.
+3. Remove the old temporary add-on in `about:debugging` (it's removed at the next restart anyway), and revoke its device key on **Devices**.
 
 ## Setting up
 

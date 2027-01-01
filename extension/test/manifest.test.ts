@@ -46,3 +46,15 @@ test('popup and options: icons hidden from screen readers, icon-only buttons lab
     assert.doesNotMatch(html, /[⚙✓✕]/, `${page} still uses a text symbol`);
   }
 });
+
+test('Firefox: the signed add-on ID and its update address; Chromium has neither', () => {
+  const m = manifests(base);
+  const gecko = m.firefox.browser_specific_settings.gecko;
+  assert.equal(gecko.id, 'waymark@blandford.dev');
+  assert.equal(gecko.update_url, 'https://github.com/markblandford/WayMark/releases/latest/download/updates.json');
+  assert.equal(gecko.strict_min_version, '142.0');
+  for (const name of ['chromium', 'chromium-e2e']) {
+    const mm = manifests(base, { e2e: true })[name];
+    assert.equal(mm.browser_specific_settings, undefined, name);
+  }
+});

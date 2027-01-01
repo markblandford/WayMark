@@ -1,0 +1,83 @@
+# Builds, signs and publishes the browser extension when a tag ext-vX.Y.Z is
+# pushed (docs/development.md, "Releasing the extension"). Nothing is signed
+# or published unless the tag matches extension/manifest.json's version and
+# the typecheck, tests, build and Firefox lint pass.
+#
+# Secrets (repository settings -> Secrets and variables -> Actions):
+#   AMO_JWT_ISSUER, AMO_JWT_SECRET  addons.mozilla.org API key and secret
+name: Extension release
+
+on:
+  push:
+    tags: ['ext-v*']
+
+permissions:
+  contents: write # to create the GitHub release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    env:
+      NO_UPDATE_NOTIFIER: '1'
+    steps:
+      # Actions are pinned to commits, so a moved tag can't change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check the tag matches the manifest version
+        run: node release.mjs check "$GITHUB_REF_NAME"
+
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Lint the Firefox add-on
+        run: npm run lint:firefox
+
+      - name: Package
+        run: node release.mjs package
+
+      - name: Sign the Firefox add-on (unlisted, for self-distribution)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          version="$(node -p 'require("./manifest.json").version')"
+          npx web-ext sign --source-dir dist/firefox --channel unlisted \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+            --artifacts-dir artifacts/signed --approval-timeout 900000
+          mv artifacts/signed/*.xpi "artifacts/waymark-firefox-$version.xpi"
+
+      - name: Write updates.json
+        run: node release.mjs updates
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p 'require("./manifest.json").version')"
+          cat > artifacts/notes.md <<NOTES
+          **Firefox:** open [waymark-firefox-$version.xpi](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/waymark-firefox-$version.xpi) in Firefox and confirm. It's signed by Mozilla and updates itself.
+
+          **Chrome, Edge, Brave, Vivaldi:** download waymark-chromium-$version.zip, unzip it, then load the folder with **Load unpacked** on the extensions page (Developer mode on).
+
+          See docs/extension.md for setting up.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" \
+            --title "WayMark extension $version" \
+            --notes-file artifacts/notes.md \
+            "artifacts/waymark-firefox-$version.xpi" \
+            artifacts/updates.json \
+            "artifacts/waymark-chromium-$version.zip"

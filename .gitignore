@@ -18,6 +18,7 @@ e2e/.bin/
 extension/node_modules/
 extension/build/
 extension/dist/
+extension/artifacts/
 e2e/.data/
 
 # Deployment secrets (deploy/*.env.example are the templates)
