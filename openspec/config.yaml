@@ -18,6 +18,10 @@ context: |
   Components:
   - Go server: web view, admin page, extension API.
   - Browser extension in /extension: TypeScript, Manifest V3, Chromium and Firefox from one codebase.
+    Released by tagging ext-vX.Y.Z (extension-releases, specs/extension-distribution): GitHub Actions signs the Firefox
+    add-on as unlisted on AMO (ID waymark@blandford.dev, permanent) and publishes it with updates.json and a Chromium
+    zip. Every release needs a higher manifest version. Only extension releases are GitHub releases (update_url
+    follows "latest"). Licence: MIT.
     It also offers the "wm" address-bar keyword (details in specs/address-bar-search), built on
     /api/ext/search; it is read-only and never touches sync state or the badge.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
