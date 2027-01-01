@@ -25,6 +25,9 @@ context: |
     Compare bookmark addresses by urlKey (extension/src/urlkey.ts), never exactly: browsers rewrite addresses they
     store (Chromium lowercases hosts, adds "/", maps about:x to chrome://x/). WayMark keeps its own spelling via
     State.urlForms (chromium-url-forms); the Chromium test fake rewrites addresses like the real one.
+    Desktop Chromium has no Mobile bookmarks root unless it syncs with a phone: WayMark's Mobile bookmarks then live
+    in a "Mobile bookmarks" stand-in after the "Bookmarks Menu" one at the end of Other bookmarks (chromium-mobile-
+    standin). The Chromium fake has no Mobile root by default; never assume a root exists.
     It also offers the "wm" address-bar keyword (details in specs/address-bar-search), built on
     /api/ext/search; it is read-only and never touches sync state or the badge.
   - Mobile: no native bookmark access. Responsive web view, Android PWA share target, iOS Shortcut via the API.
