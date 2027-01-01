@@ -1,0 +1,26 @@
+# WayMark behind a Cloudflare Tunnel you already run (docs/deploy.md, "Using
+# an existing tunnel"). Copy this file into your run folder as compose.yaml.
+#   /path/to/waymark/deploy/build-image.sh   # build (and after each update)
+#   cp waymark.env.example waymark.env       # then fill it in
+#   docker compose up -d
+# WayMark is published on the server's loopback address only, so only a
+# cloudflared on this server can reach it. In your tunnel, add a public host
+# name pointing at http://localhost:8095 (or another free port: change both).
+name: waymark
+
+services:
+  waymark:
+    image: waymark:local
+    pull_policy: never # built by build-image.sh; never looked for online
+    container_name: waymark
+    restart: unless-stopped
+    env_file: waymark.env
+    ports:
+      - "127.0.0.1:8095:8080" # server port 8095 -> WayMark's 8080; loopback only
+    volumes:
+      - waymark-data:/data
+    stop_grace_period: 30s
+
+volumes:
+  waymark-data:
+    name: waymark-data # the database; see "Backups" in docs/deploy.md

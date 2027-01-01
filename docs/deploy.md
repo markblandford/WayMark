@@ -19,7 +19,7 @@ WayMark checks every request itself: the Access sign-in on every web page, and a
 7. [Sign in and check](#6-sign-in-and-check)
 8. [Connect your browsers and phones](#7-connect-your-browsers-and-phones)
 
-**Then:** [Settings](#settings) · [Adding people](#adding-people) · [Upgrading](#upgrading) · [Backups and restoring](#backups-and-restoring) · [Rolling back](#rolling-back) · [Without Compose or a tunnel](#without-compose-or-a-tunnel) · [Troubleshooting](#troubleshooting)
+**Then:** [Using an existing tunnel](#using-an-existing-tunnel) · [Settings](#settings) · [Adding people](#adding-people) · [Upgrading](#upgrading) · [Backups and restoring](#backups-and-restoring) · [Rolling back](#rolling-back) · [Without Compose or a tunnel](#without-compose-or-a-tunnel) · [Troubleshooting](#troubleshooting)
 
 ## What you need
 
@@ -41,7 +41,8 @@ git clone https://github.com/markblandford/WayMark.git waymark
 
 The repository's `deploy` folder holds:
 - `build-image.sh`, which builds WayMark's Docker image from the repository;
-- `compose.yaml`, which runs that image and the tunnel;
+- `compose.yaml`, which runs that image and a tunnel of its own;
+- `compose.existing-tunnel.yaml`, the same without the tunnel, for when you already run one (see [Using an existing tunnel](#using-an-existing-tunnel));
 - two settings templates, `waymark.env.example` and `tunnel.env.example`.
 
 **Choose where WayMark runs from:** either the repository's `deploy` folder, or a folder of your own, such as `/srv/waymark`. A folder of your own keeps your settings apart from the code. Copy the three files into it:
@@ -80,6 +81,8 @@ Every new person must be allowed in **both** places: this Access policy, and Way
 ## 3. Create the tunnel
 
 The tunnel lets Cloudflare reach WayMark without your server accepting any inbound connection.
+
+**Already running a Cloudflare Tunnel on this server for other apps?** You can add WayMark to it instead of creating a new one: follow [Using an existing tunnel](#using-an-existing-tunnel), then continue at step 6.
 
 1. In Zero Trust, go to **Networks → Tunnels → Create a tunnel**, choose **Cloudflared**, and name it `waymark`.
 2. On the install page, choose **Docker**. The command shown ends with `--token eyJ…`. Copy **only the token** (the long value after `--token`). You won't run that command: Compose runs `cloudflared` for you.
@@ -172,6 +175,53 @@ That answer comes from WayMark itself, so the bypass is right. If you get an HTM
 3. **iPhone and iPad:** build the Save to WayMark Shortcut with an **Inbox only** key (see [ios.md](ios.md)).
 
 Each browser profile and each phone gets its own key, so you can revoke one without affecting the others (see [devices.md](devices.md)).
+
+## Using an existing tunnel
+
+If `cloudflared` already runs on this server for your other apps, WayMark can be one more **public host name** on that tunnel. Each public host name is its own route, so WayMark only needs an address that no other route uses. Here that's port **8095** on the server's loopback address.
+
+1. **Set up Cloudflare Access** exactly as in step 2: the WayMark application for its host name, and the `api/ext/*` bypass.
+2. **Choose a free port.** This checks 8095; no output means it's free:
+
+   ```sh
+   ss -ltn | grep :8095
+   ```
+
+   To use another port, change `8095` in `compose.yaml` and in the route below.
+3. **Set up your run folder** with the tunnel-less Compose file and WayMark's settings:
+
+   ```sh
+   cp ~/waymark/deploy/compose.existing-tunnel.yaml /srv/waymark/compose.yaml
+   cp ~/waymark/deploy/waymark.env.example /srv/waymark/
+   cd /srv/waymark
+   cp waymark.env.example waymark.env && chmod 600 waymark.env
+   ```
+
+   Fill in `waymark.env` as in step 4. You don't need `tunnel.env`.
+4. **Build and start WayMark** as in step 5 (`build-image.sh`, then `docker compose up -d`). Check it answers on the server:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8095/api/ext/me   # 401 (no device key)
+   ```
+
+5. **Add the route.** In Zero Trust, open your existing tunnel (**Networks → Tunnels**, then **Configure**) and add a **public host name**: your WayMark host name, service **HTTP**, URL:
+   - **`localhost:8095`** if `cloudflared` runs directly on the server (installed as a service);
+   - **`host.docker.internal:8095`** if `cloudflared` runs in a Docker container. On Linux, that container also needs `extra_hosts: ["host.docker.internal:host-gateway"]` in its Compose file (or `--add-host host.docker.internal:host-gateway` with `docker run`). Inside a container, `localhost` is the container itself.
+
+   If your tunnel is configured with a local `config.yml` rather than in the dashboard, add an ingress rule above the final catch-all instead:
+
+   ```yaml
+   ingress:
+     - hostname: waymark.example.com
+       service: http://localhost:8095
+     # ... your other routes ...
+     - service: http_status:404
+   ```
+
+   Then restart `cloudflared`.
+6. Continue at [step 6](#6-sign-in-and-check).
+
+WayMark is published on `127.0.0.1` only, so nothing else on your network can reach it directly: every request still comes through the tunnel and Cloudflare Access.
 
 ## Settings
 
@@ -347,7 +397,7 @@ sudo mkdir -p /srv/waymark && sudo chown 65532:65532 /srv/waymark
 | Web pages show 503 | WayMark can't fetch Access's signing keys. Check `WAYMARK_ACCESS_TEAM_DOMAIN`, and that the server can reach `https://<team domain>/cdn-cgi/access/certs`. `docker compose logs waymark` shows the error |
 | Web pages show 401 | The Access token doesn't match. Check that `WAYMARK_ACCESS_AUD` is the tag of the **WayMark** application, not the extension API bypass application |
 | Cloudflare error 1033, or the tunnel shows **Down** | `cloudflared` isn't running, or the token is wrong: check `docker compose logs cloudflared` |
-| Cloudflare error 502 | The tunnel can't reach WayMark. Check that the public host name's service is `HTTP` `waymark:8080`, and that `docker compose ps` shows `waymark` running |
+| Cloudflare error 502 | The tunnel can't reach WayMark. Check that the public host name's service is `HTTP` `waymark:8080` (or, with an existing tunnel, `localhost:8095` or `host.docker.internal:8095`), and that `docker compose ps` shows `waymark` running |
 | The extension says the key wasn't accepted, or gets an HTML page | `curl https://waymark.example.com/api/ext/me` should answer `{"error":"unauthorized"}`. If it shows a sign-in page, fix the `api/ext/*` bypass (step 2) |
 | Page titles never appear | `WAYMARK_FETCH` is `off`, or the server has no direct outbound access (see [fetching.md](fetching.md)) |
 
