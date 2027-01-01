@@ -26,8 +26,12 @@ context: |
     no service worker unless Android needs one. waymark.css phone rules must exclude the popup (body.popup).
 
   Sync model (details in specs/tree-sync, tree-history, tree-snapshots, tree-inbox, bookmark-backup, bookmark-sync):
-  - Last writer wins. Every changed sync is a new whole-tree version; all are kept; history + restore is the
-    safety net. No merging or diffing on the server.
+  - Last writer wins. Every changed sync is a new whole-tree version; history + restore is the safety net.
+    No merging or diffing on the server.
+  - History is pruned on a fixed schedule (prune-history, specs/tree-history): every version for 5 days, newest per
+    UTC day for 10 more, newest per month for a year, always the newest 10 and the current one; snapshots a year
+    and the newest 10. Pruning empties tree_gz and sets pruned_at but never deletes the row (Known and snapshot
+    references rely on it). Code reading a tree must handle ErrPruned.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
   - A version is identified by its number and a random tag (restore-safe-sync): the ETag is "N.tag", pushes send
