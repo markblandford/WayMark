@@ -38,4 +38,6 @@ test('download a version, then restore it from the file', async ({ page, request
   const cur = await (await request.get('/api/ext/tree', { headers: auth })).json();
   expect(cur.roots.toolbar[0].title).toBe('Keep me');
   expect(cur.current.from).toBe('a file');
+  // No WayMark extension in this browser: no sync button.
+  await expect(page.locator('#sync-browser')).toBeHidden();
 });

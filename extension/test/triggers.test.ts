@@ -185,3 +185,73 @@ test('a new install opens the options page; an update does not', () => {
   f.fire.installed('install');
   assert.equal(f.rec.optionsOpened, 1);
 });
+
+// ---- WayMark's pages asking for a sync (specs/bookmark-sync) ----------------
+
+test('the configured server page can say hello and ask for a sync, and gets the status', async () => {
+  const api = fakeTreeApi();
+  const f = fakeBrowser({ fetch: api.fetch });
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  await f.send({ type: 'sync-now' }); // this browser has synced before
+  // A restore in History: a new version on the server.
+  api.push({ toolbar: [{ type: 'bookmark', title: 'Restored', url: 'https://restored/' }], menu: [], other: [], mobile: [] });
+  assert.deepEqual(await f.sendFromPage({ type: 'page-hello' }, SETTINGS.origin), { ok: true });
+  const r = await f.sendFromPage({ type: 'sync-now' }, SETTINGS.origin);
+  assert.deepEqual(r, { status: 'ok' });
+  assert.ok((await f.bookmarks.getTree()).some(function has(n): boolean {
+    return n.title === 'Restored' || (n.children ?? []).some(has);
+  }), 'the sync ran and applied WayMark\'s bookmarks');
+});
+
+test('a browser with changes of its own reports the choice, changing nothing', async () => {
+  const api = fakeTreeApi();
+  api.push({ toolbar: [{ type: 'bookmark', title: 'Theirs', url: 'https://theirs/' }], menu: [], other: [], mobile: [] });
+  const f = fakeBrowser({ fetch: api.fetch });
+  await f.bookmarks.create({ parentId: '1', title: 'Mine', url: 'https://mine/' });
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  assert.deepEqual(await f.sendFromPage({ type: 'sync-now' }, SETTINGS.origin), { status: 'choice', reason: 'first-sync' });
+});
+
+test('other sites, and anything but hello or a sync, are refused', async () => {
+  const api = fakeTreeApi();
+  const f = fakeBrowser({ fetch: api.fetch });
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  const other = new URL(SETTINGS.origin);
+  other.port = '9999'; // same host, another port: the content script may run there
+  for (const origin of ['https://evil.example', other.origin]) {
+    assert.deepEqual(await f.sendFromPage({ type: 'page-hello' }, origin), { error: 'not allowed' }, origin);
+    assert.deepEqual(await f.sendFromPage({ type: 'sync-now' }, origin), { error: 'not allowed' }, origin);
+  }
+  for (const m of [
+    { type: 'save-settings', origin: 'https://evil.example', key: 'wm_x' },
+    { type: 'choose-waymark' },
+    { type: 'choose-mine' },
+    { type: 'test-connection' },
+    { type: 'capture', tabId: 1, save: true },
+  ] as const) {
+    assert.deepEqual(await f.sendFromPage(m, SETTINGS.origin), { error: 'not allowed' }, m.type);
+  }
+  assert.deepEqual(f.store.get('settings'), SETTINGS, 'settings unchanged');
+  assert.deepEqual(api.log, [], 'nothing reached the server');
+  // Without settings, no page is trusted.
+  const g = fakeBrowser();
+  wire(g.b);
+  assert.deepEqual(await g.sendFromPage({ type: 'page-hello' }, SETTINGS.origin), { error: 'not allowed' });
+});
+
+test('the page script follows the configured server', async () => {
+  const f = fakeBrowser();
+  f.store.set('settings', SETTINGS);
+  wire(f.b);
+  await idle(f);
+  assert.deepEqual(f.rec.pageScripts, [SETTINGS.origin], 'registered at start');
+  await f.send({ type: 'save-settings', origin: 'https://new.example', key: SETTINGS.key });
+  assert.deepEqual(f.rec.pageScripts, [SETTINGS.origin, 'https://new.example'], 're-registered for the new server');
+  const g = fakeBrowser();
+  wire(g.b);
+  await idle(g);
+  assert.deepEqual(g.rec.pageScripts, [], 'nothing without settings');
+});

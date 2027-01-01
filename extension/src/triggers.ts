@@ -4,7 +4,7 @@
 import { makeClient, type Result } from './api.ts';
 import { applyTree } from './apply.ts';
 import { runCapture } from './capture-actions.ts';
-import type { Browser, Message } from './browser.ts';
+import type { Browser, Message, Sender } from './browser.ts';
 import type { Settings } from './settings.ts';
 import { describe } from './status.ts';
 import { INITIAL, migrate, runSync, type State, type StoredState, type Trigger } from './sync.ts';
@@ -142,8 +142,25 @@ export function wire(b: Browser, now: () => number = Date.now, schedule: Schedul
     void state().then((st) => b.setBadge(describe(st).badge));
   });
 
-  b.onMessage(async (msg: Message) => {
+  // WayMark's own pages can ask for a sync (History's "Sync this browser
+  // now"). The content script is registered for the configured server.
+  void settings().then((s) => s && b.registerPageScript(s.origin)).catch(() => {});
+
+  b.onMessage(async (msg: Message, from: Sender) => {
+    if (from.page) {
+      // From a web page: only the configured server's pages, and only these
+      // two requests (specs/bookmark-sync).
+      const s = await settings();
+      if (!s || from.origin !== s.origin) return { error: 'not allowed' };
+      if (msg.type === 'page-hello') return { ok: true };
+      if (msg.type !== 'sync-now') return { error: 'not allowed' };
+      await sync('sync-now');
+      const st = await state();
+      return { status: st.status, ...(st.reason && { reason: st.reason }), ...(st.message && { message: st.message }) };
+    }
     switch (msg.type) {
+      case 'page-hello':
+        return { ok: false };
       case 'sync-now':
       case 'choose-waymark':
       case 'choose-mine':
@@ -154,6 +171,7 @@ export function wire(b: Browser, now: () => number = Date.now, schedule: Schedul
         const prev = await settings();
         await b.storage.set('settings', next);
         await save(afterSettingsSaved(prev, next, await state()));
+        await b.registerPageScript(next.origin).catch(() => {});
         return { ok: true };
       }
       case 'capture':

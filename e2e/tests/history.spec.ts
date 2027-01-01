@@ -34,7 +34,7 @@ test('restore an earlier tree version', async ({ page, request }) => {
   await page.getByRole('button', { name: `Restore version ${v1}` }).click();
 
   const v3 = v2 + 1;
-  await expect(page.getByRole('status')).toContainText(`Restored version ${v1} as version ${v3}`);
+  await expect(page.getByRole('status').first()).toContainText(`Restored version ${v1} as version ${v3}`);
   const row = page.getByRole('row').filter({ hasText: `${v3} (current)` });
   await expect(row).toContainText(`restored from version ${v1}`);
 

@@ -89,4 +89,17 @@ A restore creates a new current version, and browsers that sync with WayMark pic
 - A browser with **no changes waiting to be sent** applies it at its next check: when you come back to the browser, or with **Sync now**. Only what differs is changed.
 - A browser **with** waiting changes asks you to choose: **Use WayMark's bookmarks**, which saves the browser's bookmarks as a snapshot first, or **Keep this browser's**, which makes the browser's bookmarks current again and leaves the restore in History.
 
+### Sync this browser now
+
+After a restore (of a version, a snapshot or a file), History shows **Sync this browser now** beside the confirmation, if the browser you're using has the WayMark extension set up for this server. Selecting it syncs this browser straight away, without opening the extension, and says what happened:
+
+| Message | Meaning |
+|---|---|
+| This browser now has the restored bookmarks. | Done |
+| This browser has changes of its own. Open the WayMark extension to choose which bookmarks to keep. | Nothing changed yet: choose in the extension, as above |
+| The extension's device key wasn't accepted… | Fix the key in the extension's options (see [devices.md](devices.md)) |
+| The extension didn't answer… | Use **Sync now** in the extension instead |
+
+It only syncs the browser you're using. Your other browsers pick up the restore at their next check. In a browser without the extension, or on a phone, the button doesn't appear.
+
 See [extension.md](extension.md#conflicts). For other API clients, a restore shows up as a 409 on their next push (see [sync-api.md](sync-api.md)).

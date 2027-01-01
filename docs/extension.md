@@ -171,6 +171,15 @@ When WayMark can't answer, the first line says why, and Enter does what it says:
 
 **Another `wm` keyword:** if another extension or a custom search engine also uses `wm`, the browser picks one of them. Remove or rename the other keyword to use WayMark's. Extensions can't offer a different keyword.
 
+## WayMark's pages and the extension
+
+The extension lets **your WayMark server's own pages**, and no other site, see that it's installed and ask it to sync. History uses this for **Sync this browser now** after a restore (see [history.md](history.md#sync-this-browser-now)).
+
+- It works through a small script the extension adds only to pages at the server address in its options. When you change the address, the script follows it.
+- The extension checks the exact address, including the port, before it answers.
+- A page can ask for nothing but a sync, the same as **Sync now** in the popup, with the same safeguards. It gets back only whether the sync finished, is waiting for your choice, or failed; never your bookmarks, settings or device key.
+- It needs no extra permission: it uses the access to your server you granted during setup.
+
 ## Statuses
 
 The popup and options page show the current status. The toolbar icon has a badge only when something needs your attention.

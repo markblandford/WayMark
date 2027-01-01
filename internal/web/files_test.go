@@ -186,3 +186,26 @@ func TestThousands(t *testing.T) {
 		}
 	}
 }
+
+func TestHistory_SyncButton(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	key, _ := e.newKey(e.friend, "Laptop")
+	e.pushOK(key, "", "a")
+	e.pushOK(key, "1", "b")
+	plain := e.web("GET", "/history", "friend@example.com", nil)
+	if strings.Contains(plain.body, `id="sync-browser"`) {
+		t.Error("the sync button shows without a restore")
+	}
+	r := e.web("POST", "/history/1/restore", "friend@example.com", map[string][]string{})
+	after := e.web("GET", r.loc, "friend@example.com", nil)
+	want(t, after, 200,
+		`<button type="button" id="sync-browser" hidden>`, "Sync this browser now",
+		`<span id="sync-browser-result" role="status"></span>`,
+		`<script src="/static/history.js" defer></script>`,
+		"at their next check")
+	js := e.web("GET", "/static/history.js", "friend@example.com", nil)
+	if js.code != 200 || !strings.HasPrefix(js.hdr.Get("Content-Type"), "text/javascript") || !strings.Contains(js.body, "sync-request") {
+		t.Errorf("history.js: %d %v", js.code, js.hdr)
+	}
+}

@@ -2,7 +2,7 @@
 // whose writes fire change events like a real browser; it records alarms and
 // badges, and lets the test fire import, alarm, focus and startup events.
 import type { BookmarkWriter } from '../src/apply.ts';
-import type { Browser, Disposition, Message, Suggestion, TabInfo } from '../src/browser.ts';
+import type { Browser, Disposition, Message, Sender, Suggestion, TabInfo } from '../src/browser.ts';
 import { FakeBookmarks } from './fake-bookmarks.ts';
 
 export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fetch; markup?: boolean } = {}) {
@@ -31,7 +31,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     screenshot: async (_w: number) => 'data:image/png;base64,AAAA',
     extract: async (_t: number) => ({ title: 'Page title', excerpt: 'Excerpt', text: 'Main text' }),
   };
-  let handler: ((m: Message) => Promise<unknown>) | undefined;
+  let handler: ((m: Message, from: Sender) => Promise<unknown>) | undefined;
   const rec = {
     alarms: [] as { name: string; delay: number }[],
     alarmClears: [] as string[],
@@ -44,6 +44,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     optionsOpened: 0,
     screenshots: 0,
     encodes: [] as { width: number; type: string; quality: number }[],
+    pageScripts: [] as string[], // origins registerPageScript was called with, in order
   };
   const fireChanged = () => listeners.changed.forEach((f) => f());
   // Every write fires the change event synchronously, as early as possible:
@@ -78,6 +79,7 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
     requestOrigin: async () => true,
     onMessage: (h) => { handler = h; },
     sendMessage: async () => { throw new Error('not used in the background'); },
+    registerPageScript: async (origin) => { rec.pageScripts.push(origin); },
     fetch: (async (...args: Parameters<typeof fetch>) => {
       rec.fetches++;
       if (!opts.fetch) throw new TypeError('no network in tests');
@@ -125,7 +127,9 @@ export function fakeBrowser(opts: { bookmarks?: FakeBookmarks; fetch?: typeof fe
       installed: (reason: string) => listeners.installed.forEach((f) => f(reason)),
     },
     env,
-    send: (m: Message) => handler!(m),
+    send: (m: Message) => handler!(m, { page: false }),
+    /** A message from a web page at origin, through the content script. */
+    sendFromPage: (m: Message, origin: string) => handler!(m, { page: true, origin }),
   };
 }
 

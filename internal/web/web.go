@@ -88,6 +88,7 @@ func New(d Deps) (http.Handler, error) {
 	site.HandleFunc("POST /devices/{id}/revoke", s.revokeDevice)
 	site.HandleFunc("GET /pages", s.pagesList)
 	site.HandleFunc("GET /static/search.js", serveStatic("static/search.js", "text/javascript; charset=utf-8"))
+	site.HandleFunc("GET /static/history.js", serveStatic("static/history.js", "text/javascript; charset=utf-8"))
 	site.HandleFunc("GET /static/open-props.css", serveStatic("static/open-props.css", "text/css; charset=utf-8"))
 	site.HandleFunc("GET /static/waymark.css", serveStatic("static/waymark.css", "text/css; charset=utf-8"))
 	site.HandleFunc("GET /static/icons.svg", serveStatic("static/icons.svg", "image/svg+xml"))

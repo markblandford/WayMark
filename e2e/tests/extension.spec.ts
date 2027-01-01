@@ -143,7 +143,7 @@ test('a restore in History reaches the browser', async ({ extContext, sw, extens
   const { version } = await serverTree(page);
   await page.goto(`${BASE}/history`);
   await page.getByRole('button', { name: `Restore version ${version - 1}`, exact: true }).click();
-  await expect(page.getByRole('status')).toContainText(`as version ${version + 1}`);
+  await expect(page.getByRole('status').first()).toContainText(`as version ${version + 1}`);
 
   const popup = await syncNow(await extContext.newPage(), extensionId);
   await expect(popup.locator('#status-headline')).toHaveText('Up to date');
@@ -426,4 +426,41 @@ test('after a restore from a backup, the browser asks instead of taking the olde
   expect(titles).not.toContain('After backup');
   await page.reload();
   await expect(page.locator('#snapshots tbody tr')).toHaveCount(snapshotsBefore + 1);
+});
+
+test('after a restore in History, "Sync this browser now" brings it to this browser', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  // Start in step: a new bookmark from another device, synced here.
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'Before sync button', url: 'https://before-sync-button.example/' }));
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'Undo me', url: 'https://undo-me.example/' }));
+  await syncNow(popup, extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  expect((await bookmarks(sw)).map((b) => b.title)).toContain('Undo me');
+
+  // Restore the version before "Undo me", then sync this browser from History.
+  const before = (await serverTree(page)).version - 1;
+  await page.goto(`${BASE}/history`);
+  await page.getByRole('button', { name: `Restore version ${before}` }).click();
+  const sync = page.getByRole('button', { name: 'Sync this browser now' });
+  await expect(sync).toBeVisible();
+  await sync.click();
+  await expect(page.locator('#sync-browser-result')).toHaveText('This browser now has the restored bookmarks.');
+  expect((await bookmarks(sw)).map((b) => b.title)).not.toContain('Undo me');
+
+  // With a change of its own, the browser asks instead, and nothing changes.
+  await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Local before restore', url: 'https://local-before-restore.example/' }));
+  const titles = (await bookmarks(sw)).map((b) => b.title).sort();
+  const again = (await serverTree(page)).version - 1;
+  await page.goto(`${BASE}/history`);
+  await page.getByRole('button', { name: `Restore version ${again}` }).click();
+  await page.getByRole('button', { name: 'Sync this browser now' }).click();
+  await expect(page.locator('#sync-browser-result')).toHaveText(
+    'This browser has changes of its own. Open the WayMark extension to choose which bookmarks to keep.');
+  expect((await bookmarks(sw)).map((b) => b.title).sort()).toEqual(titles);
+  // Leave things tidy for any later test: take WayMark's.
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await popup.getByRole('button', { name: "Use WayMark's bookmarks" }).click();
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
 });

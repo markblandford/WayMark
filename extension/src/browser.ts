@@ -6,6 +6,7 @@
 import type { BookmarkWriter } from './apply.ts';
 import type { NativeNode } from './tree.ts';
 import { extractInPage, type Extracted, type ImageType } from './capture.ts';
+import { originPattern } from './settings.ts';
 
 /** What the extension needs to know about a tab. url is only present for
  *  tabs it has access to (activeTab after a click, or all-sites access). */
@@ -17,7 +18,14 @@ export type Message =
   | { type: 'choose-mine' }
   | { type: 'save-settings'; origin: string; key: string }
   | { type: 'test-connection' }
-  | { type: 'capture'; tabId: number; save: boolean };
+  | { type: 'capture'; tabId: number; save: boolean }
+  // From the content script on WayMark's own pages (src/page.ts): is this
+  // page the configured server? Only it and sync-now are accepted from pages.
+  | { type: 'page-hello' };
+
+/** Where a message came from: an extension page, or a web page (through the
+ *  content script), with that page's origin. */
+export type Sender = { page: false } | { page: true; origin: string };
 
 /** Where the browser wants an address-bar choice opened. */
 export type Disposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
@@ -56,7 +64,10 @@ export interface Browser {
   };
   setBadge(badge: { text: string; colour: string } | undefined): Promise<void>;
   requestOrigin(pattern: string): Promise<boolean>;
-  onMessage(handler: (msg: Message) => Promise<unknown>): void;
+  onMessage(handler: (msg: Message, from: Sender) => Promise<unknown>): void;
+  /** Runs page.js on origin's pages (replacing any earlier registration),
+   *  so WayMark's pages can ask for a sync. */
+  registerPageScript(origin: string): Promise<void>;
   sendMessage<T>(msg: Message): Promise<T>;
   fetch: typeof fetch;
   omnibox: Omnibox;
@@ -140,12 +151,22 @@ export function chromeBrowser(): Browser {
     // the browser refuses to show the prompt.
     requestOrigin: (pattern) => chrome.permissions.request({ origins: [pattern] }),
     onMessage(handler) {
-      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-        handler(msg as Message).then(sendResponse, (err) => sendResponse({ error: String(err) }));
+      chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+        handler(msg as Message, senderOf(sender)).then(sendResponse, (err) => sendResponse({ error: String(err) }));
         return true; // keep the channel open for the async answer (works in both browsers)
       });
     },
     sendMessage: (msg) => chrome.runtime.sendMessage(msg),
+    async registerPageScript(origin) {
+      const id = 'waymark-page';
+      // Registered scripts persist across sessions; replace any earlier one.
+      await chrome.scripting.unregisterContentScripts({ ids: [id] }).catch(() => {});
+      await chrome.scripting.registerContentScripts([{
+        id, js: ['page.js'], runAt: 'document_start', persistAcrossSessions: true,
+        // Match patterns ignore ports; the background checks the exact origin.
+        matches: [originPattern(origin)],
+      }]);
+    },
     fetch: (input, init) => fetch(input, init),
     omnibox: {
       // runtime.getBrowserInfo exists only in Firefox, which shows plain text.
@@ -212,4 +233,19 @@ export function chromeBrowser(): Browser {
     removeOrigins: (origins) => chrome.permissions.remove({ origins }),
     hasOrigins: (origins) => chrome.permissions.contains({ origins }),
   };
+}
+
+/** A message from a tab's web page came through the content script; one from
+ *  the popup or options page is the extension's own. */
+function senderOf(sender: chrome.runtime.MessageSender): Sender {
+  const own = chrome.runtime.getURL('');
+  const url = sender.url ?? '';
+  if (sender.tab && !url.startsWith(own)) {
+    try {
+      return { page: true, origin: new URL(url).origin };
+    } catch {
+      return { page: true, origin: '' };
+    }
+  }
+  return { page: false };
 }
