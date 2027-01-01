@@ -15,8 +15,8 @@ function deps(b: FakeBookmarks, server: FakeServer | undefined): SyncDeps {
   return {
     client: server?.client(),
     readTree: () => b.getTree(),
-    applyTree: (target, menuFolderId) =>
-      applyTree(target, { read: () => b.getTree(), writer: b, yieldNow: async () => {} }, { ...(menuFolderId && { menuFolderId }) }),
+    applyTree: (target, standIns) =>
+      applyTree(target, { read: () => b.getTree(), writer: b, yieldNow: async () => {} }, standIns ?? {}),
     now: () => NOW,
   };
 }
@@ -472,4 +472,39 @@ test('a failed apply says which bookmark differs', async () => {
   const failed = await runSync(d, asked, 'choose-waymark');
   assert.equal(failed.status, 'error');
   assert.equal(failed.message, "Sync didn't complete: 'Go blog' in Toolbar › Work isn't as WayMark has it. It will try again at the next check.");
+});
+
+// ---- Mobile bookmarks in Chromium without a Mobile root (specs/bookmark-sync) ----
+
+test('syncing Mobile bookmarks into Chromium without a Mobile folder completes', async () => {
+  const server = new FakeServer();
+  const r = empty();
+  r.mobile = [bm('Phone one'), bm('Phone two')];
+  server.pushFromElsewhere(r);
+  const { b } = await seed('chromium', empty());
+  const asked = await runSync(deps(b, server), { status: 'ok' }, 'sync-now');
+  const done = asked.status === 'choice' ? await runSync(deps(b, server), asked, 'choose-waymark') : asked;
+  assert.equal(done.status, 'ok', done.message);
+  const other = (await b.getTree())[0]!.children!.find((c) => c.id === '2')!;
+  const last = other.children![other.children!.length - 1]!;
+  assert.equal(last.title, 'Mobile bookmarks');
+  assert.deepEqual(last.children!.map((c) => c.title), ['Phone one', 'Phone two']);
+});
+
+test('a bookmark added to the stand-in in Chromium is sent in Mobile bookmarks', async () => {
+  const server = new FakeServer();
+  const r = empty();
+  r.mobile = [bm('Phone one')];
+  server.pushFromElsewhere(r);
+  const { b } = await seed('chromium', empty());
+  let state = await runSync(deps(b, server), { status: 'ok' }, 'sync-now');
+  state = await runSync(deps(b, server), state, 'choose-waymark');
+  assert.equal(state.status, 'ok', state.message);
+  assert.ok(state.mobileFolderId, 'the stand-in is remembered');
+  await b.create({ parentId: state.mobileFolderId!, title: 'Added in Chrome', url: 'https://added.example/' });
+  const next = await runSync(deps(b, server), state, 'change');
+  assert.equal(next.status, 'ok', next.message);
+  const v = server.versions[server.current - 1]!;
+  assert.deepEqual(v.mobile.map((n) => n.type === 'bookmark' && n.title), ['Phone one', 'Added in Chrome']);
+  assert.ok(!JSON.stringify(v.other).includes('Mobile bookmarks'), 'no stand-in folder reached WayMark');
 });

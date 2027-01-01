@@ -28,6 +28,8 @@ export type ApplyResult = {
   ok: boolean;
   mapped: Mapped;
   menuFolderId?: string;
+  /** Chromium without a Mobile root: the "Mobile bookmarks" stand-in's ID. */
+  mobileFolderId?: string;
   operations: number;
   /** When not ok: the first bookmark or folder that differs, for the message. */
   differs?: { path: string; title: string };
@@ -69,14 +71,16 @@ export async function execute(ops: Op[], d: ApplyDeps): Promise<Map<number, stri
 
 /** Plans, executes and verifies. ok is false if the browser's tree does not
  *  equal the target afterwards (for example, the user edited meanwhile). */
-export async function applyTree(target: Roots, d: ApplyDeps, opts: { menuFolderId?: string } = {}): Promise<ApplyResult> {
+export async function applyTree(target: Roots, d: ApplyDeps, opts: { menuFolderId?: string; mobileFolderId?: string } = {}): Promise<ApplyResult> {
   const p = plan(await d.read(), target, opts);
   const refs = await execute(p.ops, d);
-  const menuFolderId = p.menu ? ('id' in p.menu ? p.menu.id : refs.get(p.menu.ref)) : undefined;
-  const mapped = mapTree(await d.read(), { ...(menuFolderId && { menuFolderId }) });
+  const idOf = (r: Ref | undefined) => (r ? ('id' in r ? r.id : refs.get(r.ref)) : undefined);
+  const menuFolderId = idOf(p.menu);
+  const mobileFolderId = idOf(p.mobile);
+  const mapped = mapTree(await d.read(), { ...(menuFolderId && { menuFolderId }), ...(mobileFolderId && { mobileFolderId }) });
   // Compared by address key: the browser may have stored its own spelling of
   // an address (specs/bookmark-sync).
   const ok = canonicalKeyed(mapped.roots) === canonicalKeyed(target);
   const differs = ok ? undefined : firstDifference(mapped.roots, target);
-  return { ok, mapped, operations: p.ops.length, ...(menuFolderId && { menuFolderId }), ...(differs && { differs }) };
+  return { ok, mapped, operations: p.ops.length, ...(menuFolderId && { menuFolderId }), ...(mobileFolderId && { mobileFolderId }), ...(differs && { differs }) };
 }

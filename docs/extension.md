@@ -107,13 +107,14 @@ The whole bookmark tree: folders, bookmarks, separators, their order, titles and
 | Toolbar | Bookmarks bar | Bookmarks Toolbar |
 | Menu | a **"Bookmarks Menu"** folder at the end of Other bookmarks | Bookmarks Menu |
 | Other bookmarks | Other bookmarks | Other Bookmarks |
-| Mobile | Mobile bookmarks | Mobile Bookmarks |
+| Mobile | Mobile bookmarks if Chrome has it; otherwise a **"Mobile bookmarks"** folder at the end of Other bookmarks | Mobile Bookmarks |
 
-Chromium has no bookmarks menu and no separators, so WayMark uses stand-ins there:
+Chromium has no bookmarks menu and no separators, and desktop Chrome has no Mobile bookmarks folder unless it syncs with a phone through a Google account. So WayMark uses stand-ins there:
 - **Menu:** a folder called **Bookmarks Menu** at the end of Other bookmarks. It's only there while the menu has contents.
+- **Mobile bookmarks** (when Chrome doesn't have the real folder): a folder called **Mobile bookmarks** at the very end of Other bookmarks, after Bookmarks Menu. It's only there while Mobile bookmarks has contents. If Chrome later gets the real folder, WayMark moves the bookmarks into it and removes the stand-in.
 - **Separators:** bookmarks titled `────────` pointing to `about:blank#waymark-separator`.
 
-Both turn back into the real menu and separators when synced, so nothing is lost when bookmarks pass through Chromium. A folder of your own called "Bookmarks Menu" elsewhere stays an ordinary folder.
+They all turn back into the real menu, Mobile bookmarks and separators when synced, so nothing is lost when bookmarks pass through Chromium. A folder of your own called "Bookmarks Menu" or "Mobile bookmarks" elsewhere stays an ordinary folder.
 
 Any other top-level folder, such as Chrome's company-managed bookmarks, isn't synced, and the status says so.
 

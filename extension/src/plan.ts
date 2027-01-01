@@ -12,7 +12,7 @@
 //    or moving out one item never shifts its siblings.
 // 3. Remove: whatever was not claimed is removed, after everything has moved
 //    out of it.
-import { findMenuFolder, mapTree, MENU_TITLE, SEPARATOR_TITLE, SEPARATOR_URL, type Kind } from './map.ts';
+import { findStandIns, mapTree, MENU_TITLE, MOBILE_TITLE, SEPARATOR_TITLE, SEPARATOR_URL, type Kind } from './map.ts';
 import type { NativeNode, Node, RootName, Roots } from './tree.ts';
 import { urlKey } from './urlkey.ts';
 
@@ -27,9 +27,9 @@ export type Op =
   | { op: 'move'; id: string; parent: Ref; index: number }
   | { op: 'create'; ref: number; parent: Ref; index: number; title: string; url?: string; separator?: boolean };
 
-export type Plan = { ops: Op[]; menu?: Ref; kind: Kind };
+export type Plan = { ops: Op[]; menu?: Ref; mobile?: Ref; kind: Kind };
 
-type T = { kind: 'folder' | 'bookmark' | 'separator'; title: string; url?: string; children: T[]; isMenu?: boolean };
+type T = { kind: 'folder' | 'bookmark' | 'separator'; title: string; url?: string; children: T[]; isMenu?: boolean; isMobile?: boolean };
 type L = { id: string; kind: 'folder' | 'bookmark' | 'separator'; title: string; url?: string; children: L[] };
 
 const ROOT_ORDER: RootName[] = ['toolbar', 'menu', 'other', 'mobile'];
@@ -53,7 +53,7 @@ function toL(nodes: NativeNode[]): L[] {
   });
 }
 
-export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?: string } = {}): Plan {
+export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?: string; mobileFolderId?: string } = {}): Plan {
   const mapped = mapTree(native, opts);
   const kind = mapped.kind;
   const tops = native[0]?.children ?? [];
@@ -62,16 +62,24 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
   type Pair = { id: string; t: T[]; l: L[] };
   const pairs: Pair[] = [];
   let menuLocal: L | undefined;
+  let mobileLocal: L | undefined;
+  const hasMobileRoot = mapped.rootIds.mobile !== undefined;
   for (const name of ROOT_ORDER) {
     const rootId = mapped.rootIds[name];
-    if (!rootId) continue; // Chromium has no menu root
+    // Chromium has no menu root, and desktop Chromium usually no Mobile root:
+    // their bookmarks go into stand-ins at the end of Other bookmarks.
+    if (!rootId) continue;
     const nativeRoot = tops.find((t) => t.id === rootId)!;
     let t = toT(target[name], kind);
     let l = toL(nativeRoot.children ?? []);
     if (kind === 'chromium' && name === 'other') {
-      const m = findMenuFolder(nativeRoot.children ?? [], opts.menuFolderId);
-      menuLocal = m ? l.find((x) => x.id === m.id) : undefined;
+      const s = findStandIns(nativeRoot.children ?? [], opts, !hasMobileRoot);
+      menuLocal = s.menu ? l.find((x) => x.id === s.menu!.id) : undefined;
+      // With a real Mobile root, a leftover stand-in is an ordinary folder to
+      // remove: its bookmarks are matched into the real root first.
+      mobileLocal = s.mobile && !hasMobileRoot ? l.find((x) => x.id === s.mobile!.id) : undefined;
       if (target.menu.length) t = [...t, { kind: 'folder', title: MENU_TITLE, children: toT(target.menu, kind), isMenu: true }];
+      if (!hasMobileRoot && target.mobile.length) t = [...t, { kind: 'folder', title: MOBILE_TITLE, children: toT(target.mobile, kind), isMobile: true }];
     }
     pairs.push({ id: rootId, t, l });
   }
@@ -84,8 +92,9 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
   function pickInFolder(t: T, ls: L[]): L | undefined {
     const free = ls.filter((l) => !claimed.has(l.id) && l.kind === t.kind);
     if (t.isMenu) return menuLocal && !claimed.has(menuLocal.id) ? menuLocal : undefined;
+    if (t.isMobile) return mobileLocal && !claimed.has(mobileLocal.id) ? mobileLocal : undefined;
     if (t.kind === 'bookmark') return free.find((l) => sameUrl(l.url, t.url) && l.title === t.title) ?? free.find((l) => sameUrl(l.url, t.url));
-    if (t.kind === 'folder') return free.find((l) => l !== menuLocal && l.title === t.title);
+    if (t.kind === 'folder') return free.find((l) => l !== menuLocal && l !== mobileLocal && l.title === t.title);
     return free[0]; // separator
   }
   function matchFolder(ts: T[], ls: L[]) {
@@ -137,6 +146,8 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
   pairs.forEach((p) => prepare(p.id, p.t));
 
   let menu: Ref | undefined;
+  let mobile: Ref | undefined;
+  const titleOf = (t: T) => (t.isMenu ? MENU_TITLE : t.isMobile ? MOBILE_TITLE : t.title);
   function place(parent: Ref, ts: T[]) {
     const pk = key(parent);
     const list = kids.get(pk)!;
@@ -166,7 +177,7 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
           parentOf.set(l.id, pk);
         }
         last = l.id;
-        const wantTitle = t.isMenu ? MENU_TITLE : t.title;
+        const wantTitle = titleOf(t);
         // The browser's own spelling of the same address is no change
         // (it would store the same rewrite again: specs/bookmark-sync).
         if (t.kind === 'bookmark' && (l.title !== t.title || !sameUrl(l.url, t.url))) {
@@ -175,12 +186,13 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
           ops.push({ op: 'update', id: l.id, title: wantTitle });
         }
         if (t.isMenu) menu = { id: l.id };
+        if (t.isMobile) mobile = { id: l.id };
         if (t.kind === 'folder') place({ id: l.id }, t.children);
       } else {
         const ref = refOf.get(t)!;
         const at = insertAt();
         ops.push({
-          op: 'create', ref, parent, index: at, title: t.isMenu ? MENU_TITLE : t.title,
+          op: 'create', ref, parent, index: at, title: titleOf(t),
           ...(t.kind === 'bookmark' && { url: t.url }),
           ...(t.kind === 'separator' && { separator: true }),
         });
@@ -191,6 +203,7 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
         if (t.kind === 'folder') {
           kids.set(k, []);
           if (t.isMenu) menu = { ref };
+          if (t.isMobile) mobile = { ref };
           place({ ref }, t.children);
         }
       }
@@ -205,5 +218,5 @@ export function plan(native: NativeNode[], target: Roots, opts: { menuFolderId?:
   });
   pairs.forEach((p) => remove(p.l));
 
-  return { ops, kind, ...(menu && { menu }) };
+  return { ops, kind, ...(menu && { menu }), ...(mobile && { mobile }) };
 }

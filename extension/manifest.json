@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WayMark",
   "description": "Backs up your browser's bookmarks to your own WayMark server.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "permissions": ["bookmarks", "storage", "alarms", "activeTab", "scripting"],
   "optional_host_permissions": ["https://*/*", "http://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "action": {

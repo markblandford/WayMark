@@ -105,3 +105,53 @@ test('separator stand-ins map to separators in both browsers', () => {
   assert.equal(f.kind, 'firefox');
   assert.equal(c.kind, 'chromium');
 });
+
+// ---- Chromium stand-ins (specs/bookmark-sync) -------------------------------
+
+const chromiumTree = (other: NativeNode[], mobileRoot?: NativeNode[]): NativeNode[] => [{
+  id: '0', title: '', children: [
+    { id: '1', title: 'Bookmarks bar', children: [] },
+    { id: '2', title: 'Other bookmarks', children: other },
+    ...(mobileRoot ? [{ id: '3', title: 'Mobile bookmarks', children: mobileRoot }] : []),
+  ],
+}];
+const b = (id: string, title: string): NativeNode => ({ id, title, url: `https://${id}.example/` });
+const f = (id: string, title: string, children: NativeNode[]): NativeNode => ({ id, title, children });
+
+test('without a Mobile root, a last "Mobile bookmarks" folder is Mobile bookmarks', () => {
+  const m = mapTree(chromiumTree([b('a', 'Kept'), f('9', 'Mobile bookmarks', [b('p', 'Phone')])]));
+  assert.deepEqual(m.roots.mobile.map((n) => n.type === 'bookmark' && n.title), ['Phone']);
+  assert.deepEqual(m.roots.other.map((n) => n.type === 'bookmark' && n.title), ['Kept']);
+  assert.equal(m.mobileFolderId, '9');
+});
+
+test('both stand-ins, menu then mobile, are found and mapped back', () => {
+  const m = mapTree(chromiumTree([b('a', 'Kept'), f('8', 'Bookmarks Menu', [b('m', 'Menu item')]), f('9', 'Mobile bookmarks', [b('p', 'Phone')])]));
+  assert.equal(m.menuFolderId, '8');
+  assert.equal(m.mobileFolderId, '9');
+  assert.equal(m.roots.menu.length, 1);
+  assert.equal(m.roots.mobile.length, 1);
+  assert.equal(m.roots.other.length, 1);
+});
+
+test('a stand-in moved elsewhere in Other is still found by its remembered ID', () => {
+  const m = mapTree(chromiumTree([f('9', 'Mobile bookmarks', [b('p', 'Phone')]), b('a', 'Kept')]), { mobileFolderId: '9' });
+  assert.equal(m.roots.mobile.length, 1);
+  assert.equal(m.roots.other.length, 1);
+});
+
+test('a "Mobile bookmarks" folder of your own that is not last stays an ordinary folder', () => {
+  const m = mapTree(chromiumTree([f('9', 'Mobile bookmarks', [b('p', 'Phone')]), b('a', 'Kept')]));
+  assert.equal(m.roots.mobile.length, 0);
+  assert.equal(m.roots.other.length, 2);
+  assert.equal(m.mobileFolderId, undefined);
+});
+
+test('with a real Mobile root, a last "Mobile bookmarks" folder is ordinary; a remembered stand-in is a leftover', () => {
+  const real = mapTree(chromiumTree([f('9', 'Mobile bookmarks', [b('p', 'Phone')])], [b('r', 'Real')]));
+  assert.deepEqual(real.roots.mobile.map((n) => n.type === 'bookmark' && n.title), ['Real']);
+  assert.equal(real.roots.other.length, 1, 'not taken for a stand-in');
+  const leftover = mapTree(chromiumTree([f('9', 'Mobile bookmarks', [b('p', 'Phone')])], [b('r', 'Real')]), { mobileFolderId: '9' });
+  assert.deepEqual(leftover.roots.mobile.map((n) => n.type === 'bookmark' && n.title), ['Real', 'Phone']);
+  assert.equal(leftover.roots.other.length, 0);
+});

@@ -487,3 +487,27 @@ test("addresses Chromium rewrites sync, and WayMark keeps Firefox's spellings", 
   for (const url of spelled) expect(tree).toContain(JSON.stringify(url));
   expect(tree).not.toContain('chrome://config');
 });
+
+test('Mobile bookmarks sync into Chromium without a Mobile folder, and back', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  // Desktop Chromium has no Mobile bookmarks root.
+  const roots = await sw.evaluate(async () => (await chrome.bookmarks.getTree())[0]!.children!.map((c) => c.folderType));
+  expect(roots).not.toContain('mobile');
+
+  await pushFromOtherDevice(page, (r) => { r.mobile.push({ type: 'bookmark', title: 'From a phone', url: 'https://from-a-phone.example/' }); });
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const other = await sw.evaluate(async () => (await chrome.bookmarks.getChildren('2')).map((c) => ({ id: c.id, title: c.title })));
+  const standIn = other[other.length - 1]!;
+  expect(standIn.title).toBe('Mobile bookmarks');
+  const inside = await sw.evaluate(async (id) => (await chrome.bookmarks.getChildren(id)).map((c) => c.title), standIn.id);
+  expect(inside).toContain('From a phone');
+
+  // A bookmark added there is sent to WayMark's Mobile bookmarks.
+  await sw.evaluate((id) => chrome.bookmarks.create({ parentId: id, title: 'Added to Mobile in Chromium', url: 'https://added-mobile.example/' }), standIn.id);
+  await syncNow(popup, extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const tree = (await serverTree(page)).roots;
+  expect(JSON.stringify(tree.mobile)).toContain('Added to Mobile in Chromium');
+  expect(JSON.stringify(tree.other)).not.toContain('"Mobile bookmarks"');
+});

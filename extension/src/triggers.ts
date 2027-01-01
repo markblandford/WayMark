@@ -91,10 +91,10 @@ export function wire(b: Browser, now: () => number = Date.now, schedule: Schedul
     const next = await runSync({
       client: client(s),
       readTree: () => b.bookmarkTree(),
-      applyTree: async (target, menuFolderId) => {
+      applyTree: async (target, standIns) => {
         applying = true; // our own bookmark events must not look like user edits
         try {
-          return await applyTree(target, { read: () => b.bookmarkTree(), writer: b.writer }, { ...(menuFolderId && { menuFolderId }) });
+          return await applyTree(target, { read: () => b.bookmarkTree(), writer: b.writer }, standIns ?? {});
         } finally {
           applying = false;
         }

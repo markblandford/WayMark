@@ -60,7 +60,8 @@ test('renamed bookmark is updated in place', async () => {
 });
 
 test('moved across folders keeps identity', async () => {
-  const { b } = await seed('chromium', base());
+  // A Chromium that syncs with a phone, so it has a real Mobile root.
+  const { b } = await seed('chromium', base(), { mobileRoot: true });
   const before = await idsByTitle(b);
   const t = base();
   const work = t.toolbar[0]!;
@@ -140,4 +141,53 @@ test("Chromium's own spelling of an address is no change, now or later", async (
   const again = await applyTree(t, deps(b));
   assert.equal(again.ok, true);
   assert.deepEqual(b.calls, [], 'no updates to "correct" the spelling');
+});
+
+
+// ---- the Mobile bookmarks stand-in (specs/bookmark-sync) --------------------
+
+const otherChildren = async (b: FakeBookmarks) => (await b.getTree())[0]!.children!.find((c) => c.id === '2')!.children!;
+
+test('without a Mobile root, Mobile bookmarks go into a stand-in after the menu stand-in', async () => {
+  const { b } = await seed('chromium', empty());
+  const t = empty();
+  t.other = [bm('Kept')];
+  t.menu = [bm('Menu item')];
+  t.mobile = [bm('Phone one'), bm('Phone two')];
+  const r = await applyTree(t, deps(b));
+  assert.ok(r.ok);
+  assert.deepEqual((await otherChildren(b)).map((c) => c.title), ['Kept', 'Bookmarks Menu', 'Mobile bookmarks']);
+  assert.ok(r.mobileFolderId && r.menuFolderId);
+  assert.equal(canonical(mapTree(await b.getTree(), r).roots), canonical(t), 'both map back');
+  // Applying again changes nothing.
+  b.calls = [];
+  assert.deepEqual(plan(await b.getTree(), t, r).ops, []);
+});
+
+test('the stand-in is removed when Mobile bookmarks become empty', async () => {
+  const start = empty();
+  start.mobile = [bm('Phone')];
+  const { b, mobileFolderId } = await seed('chromium', start);
+  const r = await applyTree(empty(), deps(b), { ...(mobileFolderId && { mobileFolderId }) });
+  assert.ok(r.ok);
+  assert.deepEqual(await otherChildren(b), []);
+  assert.equal(r.mobileFolderId, undefined);
+});
+
+test('with a real Mobile root, no stand-in is made, and a leftover one is emptied into it and removed', async () => {
+  const t = empty();
+  t.mobile = [bm('Phone')];
+  const real = await seed('chromium', empty(), { mobileRoot: true });
+  const r = await applyTree(t, deps(real.b));
+  assert.ok(r.ok);
+  assert.deepEqual(await otherChildren(real.b), [], 'no stand-in');
+  // A stand-in left from before Chrome had the real folder.
+  const withBoth = await seed('chromium', empty(), { mobileRoot: true });
+  const standIn = await withBoth.b.create({ parentId: '2', title: 'Mobile bookmarks' });
+  const phone = await withBoth.b.create({ parentId: standIn.id, title: 'Phone', url: 'https://phone.example/' });
+  const r2 = await applyTree(t, deps(withBoth.b), { mobileFolderId: standIn.id });
+  assert.ok(r2.ok, JSON.stringify(r2.differs));
+  assert.deepEqual(await otherChildren(withBoth.b), [], 'the leftover stand-in is gone');
+  const mobileRoot = (await withBoth.b.getTree())[0]!.children!.find((c) => c.id === '3')!;
+  assert.deepEqual(mobileRoot.children!.map((c) => c.id), [phone.id], 'the same bookmark, moved');
 });

@@ -24,7 +24,9 @@ export class FakeBookmarks {
    *  test/urlkey.test.ts), so its fake does too, unless a test asks not to. */
   private readonly rewrite: (u: string) => string;
 
-  constructor(layout: Layout, opts: { rewriteUrls?: boolean } = {}) {
+  /** Desktop Chromium has no Mobile bookmarks root unless Chrome syncs with a
+   *  phone (measured), so the Chromium fake has none unless a test asks. */
+  constructor(layout: Layout, opts: { rewriteUrls?: boolean; mobileRoot?: boolean } = {}) {
     this.layout = layout;
     this.rewrite = (opts.rewriteUrls ?? layout === 'chromium') ? urlKey : (u) => u;
     const ff = layout === 'firefox';
@@ -32,7 +34,7 @@ export class FakeBookmarks {
     this.root = folder(ff ? 'root________' : '0', '');
     const roots = ff
       ? [folder('menu________', 'Bookmarks Menu'), folder('toolbar_____', 'Bookmarks Toolbar'), folder('unfiled_____', 'Other Bookmarks'), folder('mobile______', 'Mobile Bookmarks')]
-      : [folder('1', 'Bookmarks bar'), folder('2', 'Other bookmarks'), folder('3', 'Mobile bookmarks')];
+      : [folder('1', 'Bookmarks bar'), folder('2', 'Other bookmarks'), ...(opts.mobileRoot ? [folder('3', 'Mobile bookmarks')] : [])];
     this.index(this.root);
     for (const r of roots) this.attach(r, this.root, this.root.children!.length);
   }
