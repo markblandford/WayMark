@@ -123,6 +123,9 @@ context: |
   - Cyan for actions and links, orange for marks and the trail stripe (never as text). Light/dark follow the system.
   - No inline styles or scripts (the security policy forbids them). The hidden attribute must always win over display.
   - Icons are Lucide only, from the vendored sprite; hidden from screen readers, icon-only controls have a label.
+  - WayMark's mark has two drawings (specs/look-and-feel): waymark-small.svg for 16-32 px (favicon, logos, toolbar)
+    and waymark.svg from 48 px up. Change both together, in the mark's colours only; regenerate PNGs with
+    e2e/scripts/render-icons.mjs.
 
   Operations:
   - Backups: scheduled VACUUM INTO snapshots to a mounted volume, keeping the last N, plus a download on the admin page.
