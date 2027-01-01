@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- WayMark's mark for 16 and 32 px (the toolbar, tabs, headers): the same
+       bookmark ribbon (cyan-11, gray-0 outline) with one bold orange-5 loop
+       arrow, since two arrows blur together this small. waymark.svg is the full
+       mark; change both together. Colours are checked by
+       internal/web/contrast_test.go. -->
+  <path d="M7 1.5 H25 A2 2 0 0 1 27 3.5 V30 L16 23.5 L5 30 V3.5 A2 2 0 0 1 7 1.5 Z" fill="#074652" stroke="#f8f9fa" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M21.5 13.5 A5.8 5.8 0 1 1 18.2 8.1" fill="none" stroke="#ff922b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M15.2 4.2 L23.4 7.6 L16.6 12.6 Z" fill="#ff922b"/>
+</svg>

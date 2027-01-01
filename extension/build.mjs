@@ -31,7 +31,7 @@ for (const [name, manifest] of Object.entries(targets)) {
   // server's static files: one source for the web app and the extension.
   const shared = join(root, '..', 'internal', 'web', 'static');
   for (const f of ['open-props.css', 'waymark.css', 'icons.svg']) cpSync(join(shared, f), join(out, f));
-  cpSync(join(shared, 'waymark.svg'), join(out, 'icons', 'waymark.svg'));
+  for (const f of ['waymark.svg', 'waymark-small.svg']) cpSync(join(shared, f), join(out, 'icons', f));
   // Mozilla's Readability (Apache-2.0), injected into pages as a file to find
   // their main text. Copied from node_modules, so it follows package.json.
   mkdirSync(join(out, 'vendor'), { recursive: true });

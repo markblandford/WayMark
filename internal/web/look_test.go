@@ -13,10 +13,11 @@ func TestStatic_StylesAndIcons(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	for path, ct := range map[string]string{
-		"/static/open-props.css": "text/css; charset=utf-8",
-		"/static/waymark.css":    "text/css; charset=utf-8",
-		"/static/icons.svg":      "image/svg+xml",
-		"/static/waymark.svg":    "image/svg+xml",
+		"/static/open-props.css":    "text/css; charset=utf-8",
+		"/static/waymark.css":       "text/css; charset=utf-8",
+		"/static/icons.svg":         "image/svg+xml",
+		"/static/waymark.svg":       "image/svg+xml",
+		"/static/waymark-small.svg": "image/svg+xml",
 	} {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Cf-Access-Jwt-Assertion", e.access.Token("friend@example.com"))
@@ -28,7 +29,7 @@ func TestStatic_StylesAndIcons(t *testing.T) {
 	}
 	page := e.web("GET", "/pages", "friend@example.com", nil)
 	want(t, page, 200, `<link rel="stylesheet" href="/static/open-props.css">`, `<link rel="stylesheet" href="/static/waymark.css">`,
-		`<link rel="icon" href="/static/waymark.svg" type="image/svg+xml">`, `<a href="/pages" aria-current="page">`, " Pages</a>")
+		`<link rel="icon" href="/static/waymark-small.svg" type="image/svg+xml">`, `class="brand"><img src="/static/waymark-small.svg"`, `<a href="/pages" aria-current="page">`, " Pages</a>")
 	if strings.Count(page.body, `aria-current="page"`) < 1 || strings.Contains(e.web("GET", "/history", "friend@example.com", nil).body, `href="/pages" aria-current`) {
 		t.Error("the current section is marked wrongly")
 	}

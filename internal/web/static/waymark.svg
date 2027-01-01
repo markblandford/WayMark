@@ -1,7 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- WayMark's mark: a trail post (cyan-11) with a painted orange stripe (orange-5),
-       and a light outline (gray-0) so it reads on dark toolbars. Colour pairs are
-       checked by internal/web/contrast_test.go. -->
-  <rect x="10" y="1.5" width="12" height="29" rx="3" fill="#074652" stroke="#f8f9fa" stroke-width="1.5"/>
-  <rect x="10.75" y="7" width="10.5" height="6" fill="#ff922b"/>
+  <!-- WayMark's mark, drawn in full (48 px and up): a bookmark ribbon (cyan-11)
+       carrying a sync loop, one arrow orange-5 and one gray-0, with a gray-0
+       outline so it reads on dark toolbars. waymark-small.svg is the same mark
+       simplified for 16 and 32 px; change both together. Colours are checked by
+       internal/web/contrast_test.go. -->
+  <path d="M7 1.5 H25 A2 2 0 0 1 27 3.5 V30 L16 23.5 L5 30 V3.5 A2 2 0 0 1 7 1.5 Z" fill="#074652" stroke="#f8f9fa" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M9.6 11.8 A6.6 6.6 0 0 1 21.2 7.6" fill="none" stroke="#ff922b" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M23.4 3.4 L23.2 10.6 L16.4 8.4 Z" fill="#ff922b"/>
+  <path d="M22.4 14.6 A6.6 6.6 0 0 1 10.8 18.8" fill="none" stroke="#f8f9fa" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M8.6 22.6 L8.8 15.4 L15.6 17.6 Z" fill="#f8f9fa"/>
 </svg>

@@ -10,7 +10,7 @@ You need Chrome on Android (version 108 or later) and access to your WayMark thr
 
 1. Open your WayMark in Chrome, for example `https://waymark.example.com/`, and sign in through Access.
 2. Open Chrome's menu (⋮) and select **Install app**. On some phones it's called **Add to Home screen**; if you're offered a choice, pick **Install**.
-3. Confirm. WayMark appears on your home screen and in your app list, with its mark: a cyan post with an orange stripe.
+3. Confirm. WayMark appears on your home screen and in your app list, with its mark: a cyan bookmark ribbon carrying an orange and white sync loop.
 
 The first time you share to WayMark, Android may take a minute to list it in the share sheet after installing.
 
@@ -43,8 +43,10 @@ Bypass those exact paths only, never `static/*` or `/` (see [deploy.md](deploy.m
 
 ## Updating the icons
 
-The app icons are drawn from WayMark's mark (`internal/web/static/waymark.svg`) with the same script as the extension's toolbar icons. It writes `internal/web/static/icon-192.png`, `icon-512.png` and `icon-maskable-512.png`, the last with the mark inside the circle Android keeps when it crops icons:
+The app icons are drawn from WayMark's full mark (`internal/web/static/waymark.svg`) with the same script as the extension's toolbar icons (see [development.md](development.md#the-mark-and-its-icons)). It writes `internal/web/static/icon-192.png`, `icon-512.png` and `icon-maskable-512.png`, the last with the mark inside the circle Android keeps when it crops icons:
 
 ```sh
 cd e2e && npm ci && npx playwright install chromium && node scripts/render-icons.mjs
 ```
+
+An installed WayMark keeps its old icon until Chrome next checks the manifest, which can take a day or more; opening the installed app while signed in helps.

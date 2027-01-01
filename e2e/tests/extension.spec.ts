@@ -80,7 +80,7 @@ async function newKey(page: Page, name: string): Promise<string> {
   return (await page.locator('#new-key').textContent())!.trim();
 }
 
-async function syncNow(page: Page, extensionId: string): Promise<Page> {
+async function syncNow(page: Page, extensionId: string, timeout?: number): Promise<Page> {
   if (!page.url().startsWith(`chrome-extension://${extensionId}/popup.html`)) {
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
   }
@@ -89,7 +89,7 @@ async function syncNow(page: Page, extensionId: string): Promise<Page> {
   if (!(await page.locator('#sync').evaluate((d) => (d as HTMLDetailsElement).open))) {
     await page.locator('#sync-line').click();
   }
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await page.getByRole('button', { name: 'Sync now' }).click({ timeout });
   return page;
 }
 
@@ -406,8 +406,14 @@ test('after a restore from a backup, the browser asks instead of taking the olde
 
   restoreBackup(backupAt);
   const before = (await bookmarks(sw)).map((b) => b.title).sort();
-  await syncNow(popup, extensionId);
-  await expect(popup.locator('#status-headline')).toHaveText('Choose which bookmarks to keep');
+  // The extension's own background check may notice the restore before we
+  // select Sync now; it then asks at once, and Sync now is hidden. Either
+  // way it must end up asking.
+  const asking = popup.locator('#status-headline', { hasText: 'Choose which bookmarks to keep' });
+  await expect(async () => {
+    if (!(await asking.isVisible())) await syncNow(popup, extensionId, 1_000);
+    await expect(asking).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(popup.locator('#status-detail')).toContainText('restored from a backup or reset');
   expect((await bookmarks(sw)).map((b) => b.title).sort(), 'nothing changed before choosing').toEqual(before);
 

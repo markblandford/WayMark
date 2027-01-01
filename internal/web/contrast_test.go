@@ -27,7 +27,8 @@ var contrastPairs = []struct {
 	{"stripe", "bg", 3}, {"stripe", "surface", 3}, // the trail stripe is visible
 }
 
-// The mark (waymark.svg): stripe on post, and the outline around the post.
+// The mark (waymark.svg, waymark-small.svg): the arrows on the ribbon, and
+// the ribbon's outline.
 var markPairs = []struct{ a, b string }{{"orange-5", "cyan-11"}, {"gray-0", "cyan-11"}}
 
 var (
@@ -167,6 +168,45 @@ func TestContrast(t *testing.T) {
 	}
 	if raw := regexp.MustCompile(`#[0-9a-fA-F]{3,6}\b|rgb\(|hsl\(|[:\s](green|red|blue|white|black)\s*[;})]`).FindString(string(ext)); raw != "" {
 		t.Errorf("extension ui.css uses a raw colour %q: use a --wm-* role", raw)
+	}
+}
+
+// markColours returns a problem for each fill or stroke colour in a drawing
+// of the mark that isn't one of the mark's checked colours (markPairs).
+func markColours(name, svg string, tokens map[string]string) []string {
+	allowed := map[string]bool{}
+	for _, p := range markPairs {
+		allowed[tokens[p.a]], allowed[tokens[p.b]] = true, true
+	}
+	var problems []string
+	for _, m := range regexp.MustCompile(`(?:fill|stroke)="([^"]+)"`).FindAllStringSubmatch(svg, -1) {
+		if v := strings.ToLower(m[1]); v != "none" && !allowed[v] {
+			problems = append(problems, fmt.Sprintf("%s uses %s, which isn't one of the mark's checked colours", name, m[1]))
+		}
+	}
+	return problems
+}
+
+// Both drawings of the mark use only its checked colours (specs/look-and-feel).
+func TestContrast_MarkColours(t *testing.T) {
+	t.Parallel()
+	css, err := os.ReadFile("static/open-props.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := parseTokens(string(css))
+	for _, f := range []string{"static/waymark.svg", "static/waymark-small.svg"} {
+		svg, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range markColours(f, string(svg), tokens) {
+			t.Error(p)
+		}
+	}
+	bad := markColours("bad.svg", `<svg><path fill="#074652"/><path stroke="#ff0000" fill="none"/></svg>`, tokens)
+	if len(bad) != 1 || !strings.Contains(bad[0], "bad.svg uses #ff0000") {
+		t.Errorf("a colour outside the palette: %v", bad)
 	}
 }
 

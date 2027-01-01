@@ -7,14 +7,14 @@
 <script src="/static/search.js" defer></script>
 <link rel="stylesheet" href="/static/open-props.css">
 <link rel="stylesheet" href="/static/waymark.css">
-<link rel="icon" href="/static/waymark.svg" type="image/svg+xml">
+<link rel="icon" href="/static/waymark-small.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#074652">
 </head>
 <body>
 {{if .User.ID}}
 <nav class="site" aria-label="WayMark">
-  <a href="/" class="brand"><img src="/static/waymark.svg" alt=""> WayMark</a>
+  <a href="/" class="brand"><img src="/static/waymark-small.svg" alt=""> WayMark</a>
   <a href="/pages"{{if or (current .Path "/pages") (current .Path "/removed") (current .Path "/domains")}} aria-current="page"{{end}}>{{icon "bookmark"}} Pages</a>
   <a href="/browse"{{if current .Path "/browse"}} aria-current="page"{{end}}>{{icon "folder"}} Browse</a>
   <a href="/add"{{if current .Path "/add"}} aria-current="page"{{end}}>{{icon "inbox"}} Add bookmark</a>

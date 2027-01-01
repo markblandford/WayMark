@@ -119,7 +119,8 @@ All in `internal/web/static/`, embedded by the server and copied into the extens
 | `open-props.css` | Open Props tokens (colours, sizes, fonts, radii, shadows), vendored; don't edit |
 | `waymark.css` | WayMark's colour roles, base styles and components |
 | `icons.svg` | A sprite of the [Lucide](https://lucide.dev) icons WayMark uses, vendored; don't edit |
-| `waymark.svg` | WayMark's mark: the favicon, and the source of the extension's toolbar icons |
+| `waymark.svg` | WayMark's mark, drawn in full: a bookmark ribbon carrying a two-arrow sync loop. The source of the icons at 48 px and up |
+| `waymark-small.svg` | The same mark simplified for 16 and 32 px, with one loop arrow: the tab icon (favicon), the logo beside "WayMark" in the navigation and the extension's headers, and the extension's toolbar icons |
 
 The extension's `extension/src/ui.css` adds only popup and options layout, using the same roles. Pages never use inline styles or scripts; the server's security policy forbids them.
 
@@ -165,9 +166,11 @@ cd extension && npm ci && node ../tools/vendor-ui.mjs
 
 The same command updates Open Props or Lucide after changing their pinned versions in `extension/package.json`. The outputs are committed.
 
-### The toolbar icons
+### The mark and its icons
 
-`extension/icons/icon-{16,32,48,128}.png`, and the web app icons `internal/web/static/icon-{192,512}.png` and `icon-maskable-512.png` (see [android.md](android.md)), are drawn from `waymark.svg` with Playwright's Chromium. They're committed; re-run only when the mark changes:
+WayMark's mark has two drawings, because the full sync loop blurs at toolbar size: `waymark-small.svg` for 16 and 32 px, and `waymark.svg` from 48 px up. They share the ribbon and colours (cyan-11, orange-5 and gray-0); **change both together**. The contrast test fails if either uses another colour.
+
+The PNG icons are drawn from them with Playwright's Chromium: `extension/icons/icon-{16,32}.png` from the small drawing, and `icon-{48,128}.png` plus the web app icons `internal/web/static/icon-{192,512}.png` and `icon-maskable-512.png` (see [android.md](android.md)) from the full one. The script refuses to draw the maskable icon if the ribbon would fall outside Android's crop circle. The PNGs are committed; re-run only when the mark changes:
 
 ```sh
 cd e2e && npm ci && npx playwright install chromium && node scripts/render-icons.mjs
