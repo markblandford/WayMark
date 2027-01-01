@@ -35,6 +35,9 @@ context: |
   - Users can download a version or snapshot as a WayMark file ("waymark": 1, the tree plus what it is) and restore
     one after a preview (history-files). Files hold bookmarks only, never notes, tags or captures. A restored file
     is a version with origin restored_from_file; uploads wait in pending_restores for at most an hour.
+  - WayMark's own pages can ask the extension to sync (sync-after-restore): a content script registered for the
+    configured origin; the background accepts only page-hello and sync-now from a web page, and only from that exact
+    origin (match patterns ignore ports). Never expose anything else to pages.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
   - A version is identified by its number and a random tag (restore-safe-sync): the ETag is "N.tag", pushes send
