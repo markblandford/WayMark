@@ -130,3 +130,25 @@ test('pageThumb returns the image, or rejected without one', async () => {
   assert.equal(r.kind === 'ok' && r.value.size, 3);
   assert.equal((await client(answering(404, { error: 'no such capture' })).pageThumb(7)).kind, 'rejected');
 });
+
+test('pull names the version by number and tag, and asks whether it is still known', async () => {
+  const calls: Call[] = [];
+  const c = client(answering(200, { version: 12, tag: 'b2', roots, current: null, syncedKnown: false }, calls));
+  const r = await c.pull(10, { tag: 'c3', synced: { version: 10, tag: 'c3' } });
+  assert.deepEqual(r, { kind: 'ok', value: { notModified: false, version: 12, tag: 'b2', roots, current: null, syncedKnown: false } });
+  assert.equal(calls[0]?.url, 'https://wm.example/api/ext/tree?synced=10.c3');
+  assert.equal((calls[0]?.init.headers as Record<string, string>)['If-None-Match'], '"10.c3"');
+  // Without a tag (an install that synced before tags): the number alone, no question.
+  await c.pull(10);
+  assert.equal(calls[1]?.url, 'https://wm.example/api/ext/tree');
+  assert.equal((calls[1]?.init.headers as Record<string, string>)['If-None-Match'], '"10"');
+});
+
+test('push sends the base tag and returns the new tag', async () => {
+  const calls: Call[] = [];
+  const c = client(answering(200, { version: 8, tag: 'd4', changed: true }, calls));
+  assert.deepEqual(await c.push(7, roots, 'a1'), { kind: 'ok', value: { version: 8, changed: true, tag: 'd4' } });
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { base: 7, baseTag: 'a1', roots });
+  await c.push(7, roots);
+  assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), { base: 7, roots }, 'no tag: number only');
+});

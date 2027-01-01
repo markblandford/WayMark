@@ -15,7 +15,20 @@ import (
 	"github.com/markblandford/waymark/internal/tree"
 )
 
-func etag(version int64) string { return `"` + strconv.FormatInt(version, 10) + `"` }
+// etag is a version's identity, "N.tag" ("0" for no versions), quoted. The
+// tag tells apart versions that share a number after a restore from backup.
+func etag(id tree.ID) string { return `"` + id.String() + `"` }
+
+// parseID reads "N.tag" (or "N", which has no tag and so never matches a
+// tagged version). ok is false for anything else.
+func parseID(s string) (id tree.ID, ok bool) {
+	num, tag, _ := strings.Cut(s, ".")
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n < 0 || len(tag) > 64 {
+		return tree.ID{}, false
+	}
+	return tree.ID{Version: n, Tag: tag}, true
+}
 
 // etagMatches reports whether an If-None-Match header lists tag. It accepts a
 // comma-separated list, weak tags (W/"7") and "*".
@@ -29,13 +42,16 @@ func etagMatches(header, tag string) bool {
 	return false
 }
 
-// apiTreeGet returns the current tree. The version is the ETag, so a device
-// sending If-None-Match with its last version gets 304 and no body.
+// apiTreeGet returns the current tree. The version's identity (number and
+// tag) is the ETag, so a device sending If-None-Match with its last version
+// gets 304 and no body. With ?synced=N.tag, the response also says whether
+// that version is still in the user's history (it isn't after a restore from
+// a backup), so the extension can ask before applying.
 func (s *server) apiTreeGet(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	ctx := r.Context()
 
-	cur, err := s.Tree.CurrentVersion(ctx, u.ID)
+	cur, err := s.Tree.CurrentID(ctx, u.ID)
 	if err != nil {
 		s.apiServerError(w, r, err)
 		return
@@ -46,12 +62,24 @@ func (s *server) apiTreeGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read version and tree together; a push may have landed in between.
-	v, roots, err := s.Tree.Current(ctx, u.ID)
+	// Read the identity and tree together; a push may have landed in between.
+	id, roots, err := s.Tree.CurrentTagged(ctx, u.ID)
 	if err != nil {
 		s.apiServerError(w, r, err)
 		return
 	}
+	var syncedKnown *bool
+	if q := r.URL.Query().Get("synced"); q != "" {
+		known := false
+		if sid, ok := parseID(q); ok {
+			if known, err = s.Tree.Known(ctx, u.ID, sid); err != nil {
+				s.apiServerError(w, r, err)
+				return
+			}
+		}
+		syncedKnown = &known
+	}
+	v := id.Version
 	// A summary of the current version, for the extension's first-sync
 	// preview (versions never change, so reading it separately is safe).
 	var current *versionSummary
@@ -63,12 +91,14 @@ func (s *server) apiTreeGet(w http.ResponseWriter, r *http.Request) {
 		}
 		current = &versionSummary{info.Bookmarks, info.Folders, info.CreatedAt.UTC().Format(time.RFC3339), versionFrom(info)}
 	}
-	w.Header().Set("ETag", etag(v))
+	w.Header().Set("ETag", etag(id))
 	writeJSON(w, http.StatusOK, struct {
-		Version int64           `json:"version"`
-		Roots   tree.Roots      `json:"roots"`
-		Current *versionSummary `json:"current"`
-	}{v, roots, current})
+		Version     int64           `json:"version"`
+		Tag         string          `json:"tag"`
+		Roots       tree.Roots      `json:"roots"`
+		Current     *versionSummary `json:"current"`
+		SyncedKnown *bool           `json:"syncedKnown,omitempty"`
+	}{v, id.Tag, roots, current, syncedKnown})
 }
 
 type versionSummary struct {
@@ -119,18 +149,18 @@ func (s *server) apiTreePut(w http.ResponseWriter, r *http.Request) {
 
 	u := currentUser(r)
 	keyID, _ := auth.DeviceFrom(r.Context())
-	v, changed, err := s.Tree.Push(r.Context(), u.ID, keyID, push.Base, *push.Roots)
+	id, changed, err := s.Tree.PushTagged(r.Context(), u.ID, keyID, push.Base, push.BaseTag, *push.Roots)
 	var stale *tree.StaleError
 	switch {
 	case errors.As(err, &stale):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": stale.Current})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": stale.Current, "currentTag": stale.CurrentTag})
 		return
 	case err != nil:
 		s.apiServerError(w, r, err)
 		return
 	}
-	w.Header().Set("ETag", etag(v))
-	writeJSON(w, http.StatusOK, map[string]any{"version": v, "changed": changed})
+	w.Header().Set("ETag", etag(id))
+	writeJSON(w, http.StatusOK, map[string]any{"version": id.Version, "tag": id.Tag, "changed": changed})
 }
 
 func (s *server) apiServerError(w http.ResponseWriter, r *http.Request, err error) {

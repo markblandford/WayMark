@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"testing"
 )
 
@@ -57,8 +58,8 @@ func TestMigrate_Idempotent(t *testing.T) {
 	if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 14 {
-		t.Errorf("user_version = %d, want 14", v)
+	if v != 15 {
+		t.Errorf("user_version = %d, want 15", v)
 	}
 }
 
@@ -265,5 +266,39 @@ func TestMigrate_0014KeyScope(t *testing.T) {
 	}
 	if _, err := d.Exec(`INSERT INTO api_keys (user_id, name, hash, prefix, created_at, scope) VALUES (1, 'X', x'03', 'wm_c', 't', 'admin')`); err == nil {
 		t.Error("unknown scope accepted")
+	}
+}
+
+func TestMigrate_0015VersionTags(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, 14)
+	if _, err := d.Exec(`INSERT INTO users (id, email, created_at) VALUES (1, 'a@example.com', 't')`); err != nil {
+		t.Fatal(err)
+	}
+	for v := 1; v <= 3; v++ {
+		if _, err := d.Exec(`INSERT INTO tree_versions (user_id, version, created_at, inbox_via, hash, bookmarks, folders, tree_gz)
+			VALUES (1, ?, 't', 'web', x'00', 0, 0, x'00')`, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateTo(ctx, d, 15); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Query(`SELECT tag FROM tree_versions ORDER BY version`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var tag string
+		rows.Scan(&tag)
+		if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(tag) || seen[tag] {
+			t.Errorf("tag %q", tag)
+		}
+		seen[tag] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("%d tags", len(seen))
 	}
 }

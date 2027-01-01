@@ -45,3 +45,10 @@ test('unconfigured, ready and syncing', () => {
   assert.equal(describe({ status: 'ok' }, fmt).headline, 'Ready');
   assert.equal(describe({ status: 'ok', running: true }, fmt).headline, 'Syncing…');
 });
+
+test('a reset explains that WayMark was restored or reset', () => {
+  const s = describe({ status: 'choice', reason: 'reset' }, fmt);
+  assert.equal(s.headline, 'Choose which bookmarks to keep');
+  assert.match(s.detail ?? '', /restored from a backup or reset since this browser last synced/);
+  assert.equal(s.canChoose, true);
+});

@@ -277,3 +277,115 @@ test('an Inbox-only key stops syncing like a rejected key, changing nothing', as
   assert.equal(after.status, 'key-rejected');
   assert.deepEqual(await localTree(b), before);
 });
+
+// ---- restored or reset (specs/bookmark-sync) --------------------------------
+
+/** A browser synced at version 3 (Go; Go, Rust; Go, Rust, Zig), with tags. */
+async function syncedAt3() {
+  const s = await synced('chromium', tree('Go'));
+  s.server.pushFromElsewhere(tree('Go', 'Rust'));
+  s.server.pushFromElsewhere(tree('Go', 'Rust', 'Zig'));
+  const state = await runSync(deps(s.b, s.server), s.state, 'focus');
+  assert.equal(state.synced?.version, 3);
+  assert.ok(state.synced?.tag, 'the tag is recorded');
+  return { ...s, state };
+}
+
+test('a restored backup asks instead of applying, and changes nothing', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(1);
+  const before = await localTree(b);
+  const next = await runSync(deps(b, server), state, 'focus');
+  assert.equal(next.status, 'choice');
+  assert.equal(next.reason, 'reset');
+  assert.equal(await localTree(b), before);
+});
+
+test('a server rebuilt empty asks, and removes nothing', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(0);
+  const next = await runSync(deps(b, server), state, 'sync-now');
+  assert.equal(next.reason, 'reset');
+  assert.equal(await localTree(b), canonical(tree('Go', 'Rust', 'Zig')));
+});
+
+test('saves since the restore that pass our number still ask', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(1);
+  for (const extra of ['A', 'B', 'C', 'D']) server.pushFromElsewhere(tree('Go', extra)); // now version 5
+  const next = await runSync(deps(b, server), state, 'focus');
+  assert.equal(next.reason, 'reset');
+  assert.equal(await localTree(b), canonical(tree('Go', 'Rust', 'Zig')));
+});
+
+test('a reused number with a new tag is not mistaken for ours', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(2);
+  server.pushFromElsewhere(tree('Go', 'Other')); // a new version 3
+  const next = await runSync(deps(b, server), state, 'focus');
+  assert.equal(next.reason, 'reset', 'not "nothing new"');
+  // And a local edit can't be pushed on top by number: the base tag is checked.
+  const r = await server.client().push(3, tree('Go', 'Mine'), state.synced?.tag);
+  assert.equal(r.kind, 'stale');
+});
+
+test('a restore in History is not a reset', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.pushFromElsewhere(tree('Go')); // History: restore version 1 as version 4
+  const next = await runSync(deps(b, server), state, 'focus');
+  assert.equal(next.status, 'ok');
+  assert.equal(next.synced?.version, 4);
+  assert.equal(await localTree(b), canonical(tree('Go')));
+});
+
+test("after a reset, use WayMark's saves a snapshot then applies", async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(1);
+  const asked = await runSync(deps(b, server), state, 'focus');
+  const done = await runSync(deps(b, server), asked, 'choose-waymark');
+  assert.equal(done.status, 'ok');
+  assert.equal(server.snapshots.length, 1);
+  assert.equal(server.snapshots[0]?.reason, 'conflict');
+  assert.equal(canonical(server.snapshots[0]!.roots), canonical(tree('Go', 'Rust', 'Zig')));
+  assert.equal(await localTree(b), canonical(tree('Go')));
+  assert.equal(done.synced?.version, 1);
+});
+
+test("after a reset, keep this browser's pushes on top", async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(1);
+  const asked = await runSync(deps(b, server), state, 'focus');
+  const done = await runSync(deps(b, server), asked, 'choose-mine');
+  assert.equal(done.status, 'ok');
+  assert.equal(done.synced?.version, 2);
+  assert.equal(canonical(server.versions[1]!), canonical(tree('Go', 'Rust', 'Zig')));
+  assert.equal(canonical(server.versions[0]!), canonical(tree('Go')), 'the restored version stays in History');
+});
+
+test('restored bookmarks identical to ours are recorded without asking', async () => {
+  const { server, b, state } = await syncedAt3();
+  server.restore(0);
+  server.pushFromElsewhere(tree('Go', 'Rust', 'Zig'));
+  const next = await runSync(deps(b, server), state, 'focus');
+  assert.equal(next.status, 'ok');
+  assert.equal(next.synced?.version, 1);
+});
+
+test('an install that stored only a number applies a newer version and records its tag', async () => {
+  const { server, b, state } = await syncedAt3();
+  const old: State = { ...state, synced: { version: 3, hash: state.synced!.hash } };
+  server.pushFromElsewhere(tree('Go', 'Rust', 'Zig', 'Odin'));
+  const next = await runSync(deps(b, server), old, 'focus');
+  assert.equal(next.status, 'ok');
+  assert.equal(next.synced?.version, 4);
+  assert.equal(next.synced?.tag, server.currentTag);
+});
+
+test('an install that stored only a number still asks when the number goes backwards', async () => {
+  const { server, b, state } = await syncedAt3();
+  const old: State = { ...state, synced: { version: 3, hash: state.synced!.hash } };
+  server.restore(1);
+  const next = await runSync(deps(b, server), old, 'focus');
+  assert.equal(next.reason, 'reset');
+  assert.equal(await localTree(b), canonical(tree('Go', 'Rust', 'Zig')));
+});

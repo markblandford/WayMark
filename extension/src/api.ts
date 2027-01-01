@@ -54,16 +54,34 @@ export type VersionSummary = { bookmarks: number; folders: number; createdAt: st
 
 export type Pulled =
   | { notModified: true }
-  | { notModified: false; version: number; roots: Roots; current?: VersionSummary | null };
+  | {
+      notModified: false; version: number; roots: Roots; current?: VersionSummary | null;
+      /** The version's random tag ("" for version 0; absent from older servers). */
+      tag?: string;
+      /** Whether the server's history still has the version named in `synced`
+       *  (false after a restore from a backup). Absent unless asked. */
+      syncedKnown?: boolean;
+    };
+
+/** What a pull can say about the version this install last synced. */
+export type PullOptions = {
+  /** The tag of `have`, so only the same number and tag count as unchanged. */
+  tag?: string;
+  /** Ask whether this version is still in the server's history. */
+  synced?: { version: number; tag: string };
+};
 
 export type Client = {
   me(): Promise<Result<{ id: number; email: string }>>;
   currentVersion(): Promise<Result<number>>;
-  /** The current tree, or notModified if it is still version `have`. */
-  pull(have?: number): Promise<Result<Pulled>>;
+  /** The current tree, or notModified if it is still version `have` (with
+   *  `opts.tag`, the same number and tag). */
+  pull(have?: number, opts?: PullOptions): Promise<Result<Pulled>>;
   /** Saves a safety snapshot; saved is false when the server already has an identical current version. */
   snapshot(reason: 'first-sync' | 'conflict', roots: Roots): Promise<Result<{ saved: boolean }>>;
-  push(base: number | undefined, roots: Roots): Promise<Result<{ version: number; changed: boolean }>>;
+  /** With baseTag, the server refuses the push unless the base's tag is the
+   *  current version's too (409 "stale"). */
+  push(base: number | undefined, roots: Roots, baseTag?: string): Promise<Result<{ version: number; changed: boolean; tag?: string }>>;
   /** The key owner's pages matching q, most relevant first. signal cancels it early. */
   search(q: string, limit: number, signal?: AbortSignal, timeoutMs?: number): Promise<Result<Hit[]>>;
   /** Saves an address to the WayMark Inbox (title empty: the server finds one). */
@@ -153,17 +171,30 @@ export function makeClient(o: ClientOptions): Client {
       const r = await call('GET', '/api/ext/tree');
       return r.kind === 'ok' ? { kind: 'ok', value: Number(r.value.version) } : r;
     },
-    async pull(have) {
-      const r = await call('GET', '/api/ext/tree', undefined, have !== undefined ? { 'If-None-Match': `"${have}"` } : {});
+    async pull(have, opts = {}) {
+      const id = (v: number, tag?: string) => (tag ? `${v}.${tag}` : `${v}`);
+      const query = opts.synced ? `?synced=${encodeURIComponent(id(opts.synced.version, opts.synced.tag))}` : '';
+      const r = await call('GET', `/api/ext/tree${query}`, undefined, have !== undefined ? { 'If-None-Match': `"${id(have, opts.tag)}"` } : {});
       if (r.kind !== 'ok') return r;
       if (r.value.notModified) return { kind: 'ok', value: { notModified: true } };
-      return { kind: 'ok', value: { notModified: false, version: Number(r.value.version), roots: r.value.roots, current: r.value.current ?? null } };
+      return {
+        kind: 'ok',
+        value: {
+          notModified: false, version: Number(r.value.version), roots: r.value.roots, current: r.value.current ?? null,
+          ...(typeof r.value.tag === 'string' && { tag: r.value.tag }),
+          ...(typeof r.value.syncedKnown === 'boolean' && { syncedKnown: r.value.syncedKnown }),
+        },
+      };
     },
     async snapshot(reason, roots) {
       const r = await call('POST', '/api/ext/snapshots', { reason, roots });
       return r.kind === 'ok' ? { kind: 'ok', value: { saved: Boolean(r.value.saved) } } : r;
     },
-    push: (base, roots) => call('PUT', '/api/ext/tree', base === undefined ? { roots } : { base, roots }),
+    async push(base, roots, baseTag) {
+      const r = await call('PUT', '/api/ext/tree', base === undefined ? { roots } : { base, ...(baseTag && { baseTag }), roots });
+      if (r.kind !== 'ok') return r;
+      return { kind: 'ok', value: { version: Number(r.value.version), changed: Boolean(r.value.changed), ...(typeof r.value.tag === 'string' && { tag: r.value.tag }) } };
+    },
     async search(q, limit, signal, searchTimeoutMs) {
       const qs = new URLSearchParams({ q, limit: String(limit) });
       const r = await call('GET', `/api/ext/search?${qs}`, undefined, {}, { signal, timeoutMs: searchTimeoutMs });

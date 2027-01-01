@@ -236,11 +236,13 @@ docker run --rm -v waymark-data:/data -v "$PWD":/backup busybox \
 docker compose start waymark
 ```
 
-**What your browsers do afterwards.** The restored bookmarks are an older version than the one your browsers last synced:
-- a browser with **no unsynced changes** replaces its bookmarks with the restored ones at its next check, **without asking**. Bookmarks added after the backup disappear from that browser too;
-- a browser **with unsynced changes** asks you to choose between its bookmarks and WayMark's, as when two browsers change at once.
+**What your browsers do afterwards.** WayMark's history now ends at the backup's version, so each browser finds that the version it last synced is gone. At its next check, a browser whose bookmarks differ from the restored ones changes nothing and **asks you which to keep**: its popup says "WayMark's bookmarks were restored from a backup or reset since this browser last synced", and the toolbar icon shows **?**.
+- **Use WayMark's bookmarks** saves the browser's current bookmarks as a snapshot in **History**, then replaces them with the restored ones.
+- **Keep this browser's** makes the browser's bookmarks the new current version. The restored version stays in History.
 
-To keep a browser's newer bookmarks, export them from that browser's bookmark manager before restoring, or pause its extension (in the browser's extensions page) until you've decided.
+A browser whose bookmarks already match the restored ones just carries on. Each browser asks separately, so you can keep one browser's bookmarks and let the others follow it.
+
+This needs the extension from the same release as the server, or later: **update your extensions before restoring** (see [extension.md](extension.md#installing)). An older extension with no unsynced changes would take the restored bookmarks without asking.
 
 ## Rolling back
 

@@ -9,13 +9,17 @@ import { mapTree, type Mapped } from './map.ts';
 import type { NativeNode, Roots } from './tree.ts';
 
 export type Status = 'unconfigured' | 'ok' | 'choice' | 'key-rejected' | 'error';
-export type Reason = 'first-sync' | 'conflict';
+/** Why a choice is waiting. 'reset': WayMark's history no longer has the
+ *  version this install last synced (a restore from a backup, or a rebuild). */
+export type Reason = 'first-sync' | 'conflict' | 'reset';
 export type Trigger = 'change' | 'focus' | 'sync-now' | 'choose-waymark' | 'choose-mine';
 
 export type State = {
   status: Status;
-  /** The version this install last pushed or applied, and its tree hash. */
-  synced?: { version: number; hash: string };
+  /** The version this install last pushed or applied: its number, its tag
+   *  (absent if synced before versions had tags, or with an older server),
+   *  and its tree hash. */
+  synced?: { version: number; tag?: string; hash: string };
   reason?: Reason; // why a choice is waiting
   message?: string; // error text
   lastSyncAt?: string;
@@ -65,9 +69,9 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
   const local = mapTree(await d.readTree(), { ...(state.menuFolderId && { menuFolderId: state.menuFolderId }) });
   const lh = await treeHash(local.roots);
 
-  const record = async (version: number, m: Mapped, menuFolderId = state.menuFolderId): Promise<State> => ({
+  const record = async (version: number, m: Mapped, tag: string | undefined, menuFolderId = state.menuFolderId): Promise<State> => ({
     status: 'ok',
-    synced: { version, hash: await treeHash(m.roots) },
+    synced: { version, ...(tag && { tag }), hash: await treeHash(m.roots) },
     version,
     lastSyncAt: d.now().toISOString(),
     bookmarks: m.bookmarks,
@@ -80,17 +84,17 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
     r.kind === 'unauthorized' ? { ...keep, status: 'key-rejected', message: undefined }
       : { ...keep, status: keep.status === 'choice' ? 'choice' : 'error', message: 'message' in r ? r.message : 'The server refused the request.' };
 
-  async function apply(version: number, roots: Roots): Promise<State> {
+  async function apply(version: number, roots: Roots, tag: string | undefined): Promise<State> {
     const res = await d.applyTree(roots, state.menuFolderId);
     if (!res.ok) {
       return { ...state, status: 'error', message: "Sync didn't complete: bookmarks changed while WayMark was updating them. It will try again at the next check." };
     }
-    return record(version, res.mapped, res.menuFolderId);
+    return record(version, res.mapped, tag, res.menuFolderId);
   }
 
-  async function push(base: number | undefined, retried: boolean): Promise<State> {
-    const r = await client.push(base, local.roots);
-    if (r.kind === 'ok') return record(r.value.version, local);
+  async function push(base: number | undefined, retried: boolean, baseTag?: string): Promise<State> {
+    const r = await client.push(base, local.roots, baseTag);
+    if (r.kind === 'ok') return record(r.value.version, local, r.value.tag);
     if (r.kind === 'stale') {
       // Someone pushed between our check and our push: check again, once.
       return retried ? ask(state.synced ? 'conflict' : 'first-sync') : check(true);
@@ -103,7 +107,7 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
     const cur = await client.currentVersion();
     if (cur.kind !== 'ok') return fail(cur);
     const r = await client.push(cur.value || undefined, local.roots);
-    if (r.kind === 'ok') return record(r.value.version, local);
+    if (r.kind === 'ok') return record(r.value.version, local, r.value.tag);
     if (r.kind === 'stale') return ask(state.reason ?? 'conflict'); // yet another change: ask again
     return fail(r);
   }
@@ -114,15 +118,22 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
     if (pulled.value.version === 0) return push(undefined, true); // nothing on the server: keep this browser's
     // Save this browser's tree before replacing it. Only a stored snapshot,
     // or the server saying it is not needed, lets the replacement go ahead.
-    const snap = await client.snapshot(state.reason ?? 'conflict', local.roots);
+    // The server's snapshot reasons are first-sync and conflict; a reset is
+    // saved as a conflict (this browser's bookmarks against WayMark's).
+    const snap = await client.snapshot(state.reason === 'first-sync' ? 'first-sync' : 'conflict', local.roots);
     if (snap.kind !== 'ok') return fail(snap);
-    return apply(pulled.value.version, pulled.value.roots);
+    return apply(pulled.value.version, pulled.value.roots, pulled.value.tag);
   }
 
   // --- A check ---------------------------------------------------------------
   async function check(retried: boolean): Promise<State> {
     const synced = state.synced;
-    const pulled = await client.pull(retried ? undefined : synced?.version);
+    // Name the version we have (number and tag), and ask whether WayMark's
+    // history still has it: after a restore from a backup it doesn't.
+    const pulled = await client.pull(retried ? undefined : synced?.version, {
+      ...(!retried && synced?.tag && { tag: synced.tag }),
+      ...(synced?.tag && { synced: { version: synced.version, tag: synced.tag } }),
+    });
     if (pulled.kind !== 'ok') return fail(pulled);
 
     if (!synced) {
@@ -134,24 +145,29 @@ export async function runSync(d: SyncDeps, prev: StoredState, trigger: Trigger):
         // now" (a focus check never pushes).
         return trigger === 'change' || trigger === 'sync-now' ? push(undefined, retried) : state;
       }
-      if ((await treeHash(server.roots)) === lh) return record(server.version, local);
+      if ((await treeHash(server.roots)) === lh) return record(server.version, local, server.tag);
       return ask('first-sync');
     }
 
     const dirty = lh !== synced.hash;
     if (pulled.value.notModified) {
       // Nothing newer. Push local changes only for an edit or "Sync now".
-      if (dirty && (trigger === 'change' || trigger === 'sync-now')) return push(synced.version, retried);
+      if (dirty && (trigger === 'change' || trigger === 'sync-now')) return push(synced.version, retried, synced.tag);
       return state.status === 'error' ? { ...state, status: 'ok', message: undefined } : state;
     }
 
     const server = pulled.value;
-    if ((await treeHash(server.roots)) === lh) return record(server.version, local); // identical: not a conflict
+    if ((await treeHash(server.roots)) === lh) return record(server.version, local, server.tag); // identical: not a conflict
+    // WayMark's history was restored or rebuilt: its number went backwards,
+    // or it no longer has the version we synced. Never apply that unasked,
+    // even with nothing local to lose (specs/bookmark-sync).
+    if (server.version < synced.version || (synced.tag !== undefined && server.syncedKnown === false)) return ask('reset');
     if (server.version === synced.version) {
-      // Retried pull of the version we already have: push our changes on top.
-      return dirty && (trigger === 'change' || trigger === 'sync-now') ? push(synced.version, true) : state;
+      // The version we already have (an older server, or an install that
+      // synced before tags): push our changes on top.
+      return dirty && (trigger === 'change' || trigger === 'sync-now') ? push(synced.version, true, synced.tag) : state;
     }
-    if (!dirty) return apply(server.version, server.roots); // nothing local would be lost
+    if (!dirty) return apply(server.version, server.roots, server.tag); // nothing local would be lost
     return ask('conflict');
   }
   return check(false);

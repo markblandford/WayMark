@@ -72,7 +72,7 @@ Unknown roots, node types or fields are rejected, so mistakes surface instead of
 curl -i -H "Authorization: Bearer $KEY" $WM/api/ext/tree
 # HTTP/1.1 200 OK
 # Etag: "0"
-# {"version":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]},"current":null}
+# {"version":0,"tag":"","roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]},"current":null}
 ```
 
 `current` summarises the current version: `null` when there's none yet, otherwise its bookmark and folder counts, when it was made, and where it came from, in the same words as History. The extension's first-sync step shows it:
@@ -85,36 +85,57 @@ curl -i -H "Authorization: Bearer $KEY" $WM/api/ext/tree
 
 A user who has never synced gets version 0 and four empty roots.
 
-The `ETag` header is the version. To check cheaply whether anything changed, send the version you already have in `If-None-Match`. If it's still current, the answer is `304 Not Modified` with no body:
+### Version identity
+
+Every version has a number and a random **tag**, set when it's created. Together they identify it, written `N.tag`, such as `7.3fa9c2d1e07b` (version 0, no versions yet, is `0` with an empty tag).
+
+The tag matters after a database is restored from a backup (see [deploy.md](deploy.md#backups-and-restoring)): the history goes back to an older version, and later numbers are created again. The new version 10 has a different tag from the version 10 a device synced before the restore, so the device can tell them apart.
+
+The `ETag` header is the identity. To check cheaply whether anything changed, send the identity you already have in `If-None-Match`. If it's still current, the answer is `304 Not Modified` with no body:
 
 ```sh
-curl -i -H "Authorization: Bearer $KEY" -H 'If-None-Match: "1"' $WM/api/ext/tree
+curl -i -H "Authorization: Bearer $KEY" -H 'If-None-Match: "7.3fa9c2d1e07b"' $WM/api/ext/tree
 # HTTP/1.1 304 Not Modified
-# Etag: "1"
+# Etag: "7.3fa9c2d1e07b"
 ```
+
+A number alone (`"7"`), or the same number with another tag, never matches: you get the full tree.
+
+### Is my version still known?
+
+Add `?synced=N.tag`, naming the version you last synced, and the response says whether the user's history still has that version with that tag:
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" "$WM/api/ext/tree?synced=10.c3e05b7a9f12"
+# {"version":12,"tag":"8b1d04e6a2c9","roots":{...},"current":{...},"syncedKnown":false}
+```
+
+`syncedKnown` is `false` when that version isn't in the history: the database was restored from a backup, or rebuilt. Don't apply the tree automatically then; the extension asks the user which bookmarks to keep. Without `?synced`, the field is left out.
 
 ## Push: `PUT /api/ext/tree`
 
-Send the whole tree and the version it was based on, as `base`, with `Content-Type: application/json`:
+Send the whole tree and the version it was based on, as `base` (its number) and `baseTag` (its tag), with `Content-Type: application/json`:
 
 ```sh
 curl -i -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"base":0,"roots":{"toolbar":[{"type":"bookmark","title":"Go","url":"https://go.dev/"}],"menu":[],"other":[],"mobile":[]}}' \
   $WM/api/ext/tree
 # HTTP/1.1 200 OK
-# Etag: "1"
-# {"changed":true,"version":1}
+# Etag: "1.3fa9c2d1e07b"
+# {"changed":true,"tag":"3fa9c2d1e07b","version":1}
 ```
 
 | Response | Meaning | What to do |
 |---|---|---|
-| `200 {"version":N,"changed":true}` | Stored as version N | Remember N as your base |
-| `200 {"version":N,"changed":false}` | Identical to the current version; nothing stored | Nothing |
-| `409 {"error":"stale","current":N}` | Someone else pushed (or restored) since your base | Pull, then push again on top of N if you still need to |
+| `200 {"version":N,"tag":T,"changed":true}` | Stored as version N with tag T | Remember N and T as your base |
+| `200 {"version":N,"tag":T,"changed":false}` | Identical to the current version; nothing stored | Nothing |
+| `409 {"error":"stale","current":N,"currentTag":T}` | Someone else pushed (or restored) since your base, or your base's tag isn't the current version's (a restore from a backup) | Pull, then push again on top of N if you still need to |
 | `400 {"error":"..."}` | The tree is invalid; the message names the node, e.g. `toolbar[0].children[3]: bookmark has no url` | Fix the client |
 | `413` | Body over 10 MiB | |
 | `415` | Content-Type is not `application/json` | |
 | `401 {"error":"unauthorized"}` | Missing, unknown or revoked key | Create a new key |
+
+With `baseTag`, the push is accepted only if both the number and the tag are the current version's. Without it, only the number is checked, as older extensions expect; send it whenever you have it.
 
 For a user with no versions yet, `base` can be `0` or left out. Once versions exist, a push without a base is refused with 409. This stops a new device from silently replacing the tree.
 
@@ -125,7 +146,7 @@ curl -i -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/jso
   -d '{"base":0,"roots":{"toolbar":[],"menu":[],"other":[],"mobile":[]}}' \
   $WM/api/ext/tree
 # HTTP/1.1 409 Conflict
-# {"current":1,"error":"stale"}
+# {"current":1,"currentTag":"3fa9c2d1e07b","error":"stale"}
 ```
 
 If two devices push on the same base at the same moment, exactly one wins and the other gets 409.

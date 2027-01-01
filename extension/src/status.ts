@@ -32,7 +32,9 @@ export function describe(s: State, formatTime: (iso: string) => string = (iso) =
         detail: join(
           s.reason === 'first-sync'
             ? "WayMark already has bookmarks for this account, and they differ from this browser's."
-            : 'Bookmarks changed both here and elsewhere (another browser, or a restore in History).',
+            : s.reason === 'reset'
+              ? "WayMark's bookmarks were restored from a backup or reset since this browser last synced, and they differ from this browser's."
+              : 'Bookmarks changed both here and elsewhere (another browser, or a restore in History).',
           "Use WayMark's bookmarks replaces this browser's bookmarks; they are saved as a snapshot in History first.",
           "Keep this browser's makes them the current version; WayMark keeps the earlier ones in History.",
           s.message,

@@ -80,8 +80,9 @@ func TestTreeAPI_PullCurrent(t *testing.T) {
 	e.pushOK(key, "1", "b")
 	r, h := e.apiReq("GET", "/api/ext/tree", key, "")
 	want(t, r, 200, `"version":2`, `"title":"b"`)
-	if h["ETag"] != `"2"` {
-		t.Errorf("ETag %q", h["ETag"])
+	id, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	if h["ETag"] != `"2.`+id.Tag+`"` || !strings.Contains(r.body, `"tag":"`+id.Tag+`"`) {
+		t.Errorf("ETag %q, body %s", h["ETag"], r.body)
 	}
 }
 
@@ -90,9 +91,11 @@ func TestTreeAPI_NotModified304(t *testing.T) {
 	e := newEnv(t)
 	key, _ := e.newKey(e.friend, "k")
 	e.pushOK(key, "", "a")
-	for _, inm := range []string{`"1"`, `W/"1"`, `"0", "1"`} {
+	id, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	tag := `"` + id.String() + `"`
+	for _, inm := range []string{tag, `W/` + tag, `"0", ` + tag} {
 		r, h := e.apiReq("GET", "/api/ext/tree", key, "", "If-None-Match", inm)
-		if r.code != 304 || r.body != "" || h["ETag"] != `"1"` {
+		if r.code != 304 || r.body != "" || h["ETag"] != tag {
 			t.Errorf("If-None-Match %s: %d %q etag %q", inm, r.code, r.body, h["ETag"])
 		}
 	}
@@ -116,8 +119,9 @@ func TestTreeAPI_PushCreatesVersion(t *testing.T) {
 	want(t, r, 200, `"version":1`, `"changed":true`)
 	r, h := e.apiReq("PUT", "/api/ext/tree", key, pushBody("1", "b"))
 	want(t, r, 200, `"version":2`, `"changed":true`)
-	if h["ETag"] != `"2"` {
-		t.Errorf("ETag %q", h["ETag"])
+	id, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	if h["ETag"] != `"`+id.String()+`"` || !strings.Contains(r.body, `"tag":"`+id.Tag+`"`) {
+		t.Errorf("ETag %q, body %s", h["ETag"], r.body)
 	}
 	l, _ := e.tree.List(context.Background(), e.friend.ID)
 	if l[0].DeviceName != "Laptop Firefox" {
@@ -263,4 +267,71 @@ func TestTreeAPI_NeedsKey(t *testing.T) {
 	want(t, r, 401)
 	r, _ = e.apiReq("PUT", "/api/ext/tree", "", pushBody("", "a"))
 	want(t, r, 401)
+}
+
+// A version's identity is its number and tag (specs/tree-sync).
+func TestTreeGet_ETagHasTag(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	key, _ := e.newKey(e.friend, "k")
+	e.pushOK(key, "", "a")
+	id, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	r, _ := e.apiReq("GET", "/api/ext/tree", key, "", "If-None-Match", `"`+id.String()+`"`)
+	want(t, r, 304)
+	// The number alone (an older extension), or the number with another tag
+	// (the same number after a restore), gets the tree.
+	for _, inm := range []string{`"1"`, `"1.000000000000"`} {
+		r, _ := e.apiReq("GET", "/api/ext/tree", key, "", "If-None-Match", inm)
+		want(t, r, 200, `"version":1`, `"tag":"`+id.Tag+`"`)
+	}
+}
+
+func TestTreeGet_SyncedKnown(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	key, _ := e.newKey(e.friend, "k")
+	e.pushOK(key, "", "a")
+	e.pushOK(key, "1", "b")
+	v2, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	e.pushOK(key, "2", "c")
+	get := func(synced string) resp {
+		t.Helper()
+		r, _ := e.apiReq("GET", "/api/ext/tree?synced="+synced, key, "")
+		return r
+	}
+	want(t, get(v2.String()), 200, `"syncedKnown":true`)
+	want(t, get("2.000000000000"), 200, `"syncedKnown":false`)
+	want(t, get("2"), 200, `"syncedKnown":false`) // no tag: can't be confirmed
+	if r, _ := e.apiReq("GET", "/api/ext/tree", key, ""); strings.Contains(r.body, "syncedKnown") {
+		t.Error("syncedKnown without ?synced")
+	}
+	// A restore from a backup: versions 2 and 3 are created again.
+	if _, err := e.db.Exec(`DELETE FROM tree_versions WHERE user_id = ? AND version >= 2`, e.friend.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.pushOK(key, "1", "d")
+	want(t, get(v2.String()), 200, `"version":2`, `"syncedKnown":false`)
+	// Rebuilt empty.
+	if _, err := e.db.Exec(`DELETE FROM tree_versions WHERE user_id = ?`, e.friend.ID); err != nil {
+		t.Fatal(err)
+	}
+	want(t, get(v2.String()), 200, `"version":0`, `"tag":""`, `"syncedKnown":false`)
+}
+
+func TestTreePut_BaseTag(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	key, _ := e.newKey(e.friend, "k")
+	e.pushOK(key, "", "a")
+	v1, _ := e.tree.CurrentID(context.Background(), e.friend.ID)
+	body := func(baseTag, title string) string {
+		return `{"base":1,"baseTag":"` + baseTag + `","roots":{"toolbar":[{"type":"bookmark","title":"` + title + `","url":"https://x/"}],"menu":[],"other":[],"mobile":[]}}`
+	}
+	r, _ := e.apiReq("PUT", "/api/ext/tree", key, body("000000000000", "b"))
+	want(t, r, 409, `"current":1`, `"currentTag":"`+v1.Tag+`"`)
+	r, _ = e.apiReq("PUT", "/api/ext/tree", key, body(v1.Tag, "b"))
+	want(t, r, 200, `"version":2`, `"changed":true`)
+	// A number-only base, as older extensions send, still works.
+	r, _ = e.apiReq("PUT", "/api/ext/tree", key, pushBody("2", "c"))
+	want(t, r, 200, `"version":3`)
 }

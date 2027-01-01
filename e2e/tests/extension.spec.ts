@@ -1,5 +1,6 @@
 import { test as base, expect, chromium, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 const BASE = 'http://127.0.0.1:18090';
 const EXTENSION = join(import.meta.dirname, '..', '..', 'extension', 'dist', 'chromium-e2e');
@@ -381,3 +382,42 @@ test('the popup and options follow the system colour scheme', async ({ extContex
   await popup.close();
 });
 
+
+/** A restore from a backup, as docs/deploy.md describes: the dev user's
+ *  history is cut back to `keep` versions, straight in the e2e database. */
+function restoreBackup(keep: number) {
+  const db = new DatabaseSync(join(import.meta.dirname, '..', '.data', 'waymark.db'));
+  try {
+    db.prepare(`DELETE FROM tree_versions WHERE version > ? AND user_id = (SELECT id FROM users WHERE email = 'dev@localhost')`).run(keep);
+  } finally {
+    db.close();
+  }
+}
+
+test('after a restore from a backup, the browser asks instead of taking the older bookmarks', async ({ extContext, sw, extensionId }) => {
+  const page = await extContext.newPage();
+  // Two more versions from another device, synced here.
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'Before backup', url: 'https://before-backup.example/' }));
+  const backupAt = (await serverTree(page)).version as number;
+  await pushFromOtherDevice(page, (r) => r.toolbar.push({ type: 'bookmark', title: 'After backup', url: 'https://after-backup.example/' }));
+  const popup = await syncNow(await extContext.newPage(), extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  expect((await bookmarks(sw)).map((b) => b.title)).toContain('After backup');
+
+  restoreBackup(backupAt);
+  const before = (await bookmarks(sw)).map((b) => b.title).sort();
+  await syncNow(popup, extensionId);
+  await expect(popup.locator('#status-headline')).toHaveText('Choose which bookmarks to keep');
+  await expect(popup.locator('#status-detail')).toContainText('restored from a backup or reset');
+  expect((await bookmarks(sw)).map((b) => b.title).sort(), 'nothing changed before choosing').toEqual(before);
+
+  await page.goto(`${BASE}/history`);
+  const snapshotsBefore = await page.locator('#snapshots tbody tr').count();
+  await popup.getByRole('button', { name: "Use WayMark's bookmarks" }).click();
+  await expect(popup.locator('#status-headline')).toHaveText('Up to date');
+  const titles = (await bookmarks(sw)).map((b) => b.title);
+  expect(titles).toContain('Before backup');
+  expect(titles).not.toContain('After backup');
+  await page.reload();
+  await expect(page.locator('#snapshots tbody tr')).toHaveCount(snapshotsBefore + 1);
+});

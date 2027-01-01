@@ -83,6 +83,7 @@ Playwright can only load extensions in Chromium. Run this checklist in Firefox f
 | 32 | Open the popup on the page again | The first lines of the note with **Show all**, "Tags: history", and **Edit note**. **Show all** shows all twelve lines, and the popup grows; **Show less** shrinks it |
 | 33 | Select **Edit tags** | WayMark opens with **Tags (optional)** open and the cursor in the tags field |
 | 34 | Select the sync line in the popup, then **Sync now**. Open the popup on an empty new tab | The line expands to the details and **Sync now**; on the new tab, "Pages like this can’t be captured." and no note section |
+| 35 | Simulate a restore from a backup. Note the version the popup shows as current (N), and in the repository folder run `sqlite3 waymark.db "DELETE FROM tree_versions WHERE version > M"` with M = N − 2. Select **Sync now** in the popup, then **Use WayMark's bookmarks** | After **Sync now**: "Choose which bookmarks to keep" with a **?** badge, the text "WayMark's bookmarks were restored from a backup or reset since this browser last synced", and Firefox's bookmarks unchanged. After choosing: Firefox's bookmarks become version M's, and History's **Saved snapshots** lists a new one from `Firefox checklist` |
 
 **Push a change as the other device** (checks 8 and 10). This adds one bookmark to the toolbar on top of the server's current version:
 

@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/markblandford/waymark/internal/pages"
 	"io"
+	"strconv"
 	"time"
+
+	"github.com/markblandford/waymark/internal/pages"
 )
 
 // ErrNotFound means the user has no such version.
@@ -17,7 +21,10 @@ var ErrNotFound = errors.New("tree version not found")
 
 // StaleError means a push was based on a version that is no longer current.
 // Use errors.As to get the current version number.
-type StaleError struct{ Current int64 }
+type StaleError struct {
+	Current    int64
+	CurrentTag string // the current version's tag ("" for version 0)
+}
 
 func (e *StaleError) Error() string {
 	return fmt.Sprintf("stale base: current version is %d", e.Current)
@@ -53,6 +60,89 @@ func (s *Store) committed(changed bool, err error) {
 	if err == nil && changed && s.OnVersion != nil {
 		s.OnVersion()
 	}
+}
+
+// ID identifies a version: its number and random tag. After a database is
+// restored from a backup, later numbers are created again with new tags, so
+// the number alone can't tell two versions apart. Version 0 (no versions)
+// has an empty tag.
+type ID struct {
+	Version int64
+	Tag     string
+}
+
+// String is "N.tag", or "0" for no versions.
+func (id ID) String() string {
+	if id.Version == 0 {
+		return "0"
+	}
+	return strconv.FormatInt(id.Version, 10) + "." + id.Tag
+}
+
+// newTag returns 12 random lowercase hex characters.
+func newTag() (string, error) {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// latestID returns the user's newest version's identity (zero if none).
+func latestID(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, userID int64) (ID, error) {
+	var id ID
+	err := q.QueryRowContext(ctx,
+		`SELECT version, tag FROM tree_versions WHERE user_id = ? ORDER BY version DESC LIMIT 1`,
+		userID).Scan(&id.Version, &id.Tag)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ID{}, nil
+	}
+	return id, err
+}
+
+// CurrentID returns the identity of the user's current version, zero if none.
+func (s *Store) CurrentID(ctx context.Context, userID int64) (ID, error) {
+	return latestID(ctx, s.db, userID)
+}
+
+// CurrentTagged returns the current version's identity and tree, read in one
+// transaction so they match.
+func (s *Store) CurrentTagged(ctx context.Context, userID int64) (ID, Roots, error) {
+	var id ID
+	var roots Roots
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if id, err = latestID(ctx, tx, userID); err != nil || id.Version == 0 {
+			return err
+		}
+		var gz []byte
+		if err := tx.QueryRowContext(ctx, `SELECT tree_gz FROM tree_versions WHERE user_id = ? AND version = ?`,
+			userID, id.Version).Scan(&gz); err != nil {
+			return err
+		}
+		raw, err := gunzip(gz)
+		if err != nil {
+			return fmt.Errorf("version %d: %w", id.Version, err)
+		}
+		roots, err = Decode(raw)
+		return err
+	})
+	return id, roots, err
+}
+
+// Known reports whether the user's history has the version id, with that
+// tag. Version 0 is always known: it's where every history starts.
+func (s *Store) Known(ctx context.Context, userID int64, id ID) (bool, error) {
+	if id.Version == 0 {
+		return true, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM tree_versions WHERE user_id = ? AND version = ? AND tag = ?`,
+		userID, id.Version, id.Tag).Scan(&n)
+	return n > 0, err
 }
 
 // NewStore returns a Store backed by db.
@@ -116,20 +206,35 @@ func (s *Store) Get(ctx context.Context, userID, version int64) (Roots, error) {
 // tree creates nothing and returns changed == false. A stale base returns
 // *StaleError. roots must already be validated.
 func (s *Store) Push(ctx context.Context, userID, keyID int64, base *int64, roots Roots) (version int64, changed bool, err error) {
+	id, changed, err := s.PushTagged(ctx, userID, keyID, base, "", roots)
+	return id.Version, changed, err
+}
+
+// PushTagged is Push with the base's tag. With a baseTag, the base must be
+// the current version's number and tag; without one, only the number is
+// checked (older extensions). It returns the resulting current identity.
+func (s *Store) PushTagged(ctx context.Context, userID, keyID int64, base *int64, baseTag string, roots Roots) (id ID, changed bool, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		cur, curHash, err := latest(ctx, tx, userID)
 		if err != nil {
 			return err
 		}
-		ok := (base == nil && cur == 0) || (base != nil && *base == cur)
-		if !ok {
-			return &StaleError{Current: cur}
+		curID, err := latestID(ctx, tx, userID)
+		if err != nil {
+			return err
 		}
-		version, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{keyID: keyID})
+		ok := (base == nil && cur == 0) || (base != nil && *base == cur && (baseTag == "" || baseTag == curID.Tag))
+		if !ok {
+			return &StaleError{Current: cur, CurrentTag: curID.Tag}
+		}
+		if _, changed, err = s.insert(ctx, tx, userID, cur, curHash, roots, origin{keyID: keyID}); err != nil {
+			return err
+		}
+		id, err = latestID(ctx, tx, userID)
 		return err
 	})
 	s.committed(changed, err)
-	return version, changed, err
+	return id, changed, err
 }
 
 // Restore makes a copy of one of the user's versions the new current
@@ -178,12 +283,16 @@ func (s *Store) insert(ctx context.Context, tx *sql.Tx, userID, cur int64, curHa
 	}
 	bm, folders := roots.Counts()
 	next := cur + 1
+	tag, err := newTag()
+	if err != nil {
+		return 0, false, err
+	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO tree_versions
-		   (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, inbox_via, hash, bookmarks, folders, tree_gz)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   (user_id, version, created_at, api_key_id, restored_from, restored_from_snapshot, inbox_via, hash, bookmarks, folders, tree_gz, tag)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		userID, next, s.now().UTC().Format(time.RFC3339),
-		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), orNullText(string(o.inbox)), h, bm, folders, gz)
+		orNull(o.keyID), orNull(o.fromVersion), orNull(o.fromSnapshot), orNullText(string(o.inbox)), h, bm, folders, gz, tag)
 	if err != nil {
 		return 0, false, err
 	}

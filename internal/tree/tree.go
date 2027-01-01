@@ -151,8 +151,9 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 // Push is the body of a push request.
 type Push struct {
-	Base  *int64 `json:"base"` // nil when absent
-	Roots *Roots `json:"roots"`
+	Base    *int64 `json:"base"`    // nil when absent
+	BaseTag string `json:"baseTag"` // the base version's tag; "" from older extensions
+	Roots   *Roots `json:"roots"`
 }
 
 // DecodePush reads and validates a push body. Errors are *ValidationError,
@@ -175,6 +176,9 @@ func DecodePush(r io.Reader) (Push, error) {
 	}
 	if p.Base != nil && *p.Base < 0 {
 		return Push{}, &ValidationError{Msg: `"base" must not be negative`}
+	}
+	if len(p.BaseTag) > 64 {
+		return Push{}, &ValidationError{Msg: `"baseTag" is too long`}
 	}
 	if err := p.Roots.Validate(); err != nil {
 		return Push{}, err
