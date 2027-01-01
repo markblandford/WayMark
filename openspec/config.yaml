@@ -30,6 +30,10 @@ context: |
     safety net. No merging or diffing on the server.
   - Device pushes carry a base version. Every tree write (push, restore, later the Inbox) reads the current
     version and writes the next one in a single transaction, so writes cannot race.
+  - A version is identified by its number and a random tag (restore-safe-sync): the ETag is "N.tag", pushes send
+    baseTag, and ?synced=N.tag reports whether the browser's version is still in the history. A backup restore or
+    rebuild cuts the history and reuses numbers, so never compare versions by number alone. The extension asks
+    ('reset') instead of applying when the number goes backwards or its version is unknown.
   - Snapshots are browser-neutral (toolbar, menu, other, mobile); browser-specific mapping lives in the extension.
   - When the extension pulls:
     - Check for a newer version when a browser window gains focus (at most once per 5 minutes),
